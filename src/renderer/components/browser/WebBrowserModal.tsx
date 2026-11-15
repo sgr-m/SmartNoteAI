@@ -637,6 +637,7 @@ export function WebBrowserModal({
               className="browser-omnibox-input"
               value={activeTab.urlInput}
               onChange={(e) => updateTab(activeTab.id, { urlInput: e.target.value })}
+              onKeyDown={(e) => e.stopPropagation()}
               placeholder="Search Google or enter website address (e.g. wikipedia.org)..."
             />
             {activeTab.isLoading && <span className="omnibox-spinner" />}

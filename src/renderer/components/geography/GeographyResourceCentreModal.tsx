@@ -920,7 +920,7 @@ export function GeographyResourceCentreModal({
             </div>
 
             {/* Content Area */}
-            <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <div className="geo-states-grid">
                 {filteredStates.map((st) => {
                   const isSel = selectedState?.id === st.id;
@@ -930,16 +930,17 @@ export function GeographyResourceCentreModal({
                       className={`geo-state-card ${isSel ? 'selected' : ''}`}
                       onClick={() => setSelectedState(st)}
                     >
-                      <div className="geo-state-thumb">
-                        <img src={st.assetPath} alt={st.name} loading="lazy" />
-                      </div>
                       <div className="geo-state-header">
-                        <span className="geo-state-name">{st.name}</span>
+                        <span className="geo-state-name" title={st.name}>{st.name}</span>
                         <span className="geo-state-code">{st.code}</span>
                       </div>
                       <div className="geo-state-meta">
-                        <span>★ Capital: {st.capital.split('/')[0]}</span>
-                        <span>🏛️ {st.districts} Districts • {st.isUT ? 'Union Territory' : 'State'}</span>
+                        <span className="geo-state-capital" title={`Capital: ${st.capital}`}>
+                          ★ Capital: <strong style={{ color: '#38bdf8' }}>{st.capital.split('/')[0].trim()}</strong>
+                        </span>
+                        <span className="geo-state-districts">
+                          🏛️ {st.districts} Districts • {st.isUT ? 'UT' : 'State'}
+                        </span>
                       </div>
                     </div>
                   );

@@ -1,9 +1,14 @@
+/**
+ * Subject Tools Modal & Windows 10 Start Menu Side Panel CSS
+ * Acrylic frosted dark-mode theme, left subject navigation rail, and 3-tile grid layout
+ */
+
 .subject-tools-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   z-index: 1000;
   display: flex;
   align-items: center;
@@ -11,399 +16,438 @@
   animation: fadeIn 0.15s ease-out;
 }
 
-.subject-tools-modal {
-  width: 92%;
-  max-width: 920px;
-  height: 85vh;
-  max-height: 85vh;
-  background: color-mix(in srgb, var(--board-bg-color, #1b4332) 48%, rgba(15, 23, 42, 0.72));
-  backdrop-filter: blur(32px) saturate(180%);
-  -webkit-backdrop-filter: blur(32px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 14px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes win10StartReveal {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ─── Windows 10 Start Menu Side Panel Docked Container ─────────────────────── */
+.win10-panel-overlay {
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 0 0 54px 0; /* Positioned directly above bottom dock toolbar */
+  z-index: 2700; /* Ensures overlay sits above canvas and toolbars */
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+}
+
+.subject-tools-win10-panel {
+  width: 980px;
+  max-width: calc(100vw - 16px);
+  height: calc(100vh - 72px);
+  max-height: 780px;
+  min-height: 460px;
+  background: color-mix(in srgb, var(--board-bg-color, #1b4332) 40%, rgba(13, 20, 36, 0.94));
+  backdrop-filter: blur(40px) saturate(200%);
+  -webkit-backdrop-filter: blur(40px) saturate(200%);
+  border-top: 1px solid rgba(56, 189, 248, 0.35);
+  border-right: 1px solid rgba(56, 189, 248, 0.35);
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 8px;
+  box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.65), 12px 0 48px rgba(0, 0, 0, 0.5);
+  display: flex;
+  overflow: hidden;
+  animation: win10StartReveal 0.22s cubic-bezier(0.1, 0.9, 0.2, 1);
+}
+
+/* ─── Left Rail: Subject Navigation Sidebar ───────────────────────────────── */
+.win10-subject-sidebar {
+  width: 224px;
+  flex-shrink: 0;
+  background: rgba(8, 12, 22, 0.72);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  padding: 14px 10px;
+  overflow-y: auto;
 }
 
-.subject-tools-header {
+.win10-sidebar-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.22);
+  gap: 10px;
+  padding: 6px 8px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 10px;
 }
 
-.subject-tools-title-group {
+.win10-sidebar-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.win10-brand-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.win10-brand-subtitle {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.win10-subject-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.win10-subject-btn {
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+  transition: all 0.15s ease;
+  user-select: none;
 }
 
-.subject-tools-title-group h3 {
-  margin: 0;
-  font-size: 18px;
+.win10-subject-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.win10-subject-btn.active {
+  background: rgba(2, 132, 199, 0.25);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #38bdf8;
   font-weight: 600;
-  color: #fff;
 }
 
-.subject-tools-title-group p {
-  margin: 2px 0 0;
+.win10-active-bar {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3.5px;
+  background: #38bdf8;
+  border-radius: 2px;
+  box-shadow: 0 0 10px #38bdf8;
+}
+
+.win10-subject-btn-icon {
+  font-size: 18px;
+  line-height: 1;
+  width: 22px;
+  text-align: center;
+}
+
+.win10-subject-btn-label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─── Right Content Area ──────────────────────────────────────────────────── */
+.win10-content-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.win10-header-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.win10-search-container {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.win10-search-icon {
+  position: absolute;
+  left: 12px;
+  font-size: 14px;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.win10-search-input {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  padding: 9px 36px 9px 38px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  outline: none;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+}
+
+.win10-search-input:focus {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+
+.win10-search-clear-btn {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.win10-search-clear-btn:hover {
+  color: #f8fafc;
+}
+
+.win10-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: all 0.15s ease;
+}
+
+.win10-close-btn:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #ef4444;
+}
+
+.win10-category-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px;
+  background: rgba(0, 0, 0, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  flex-shrink: 0;
+}
+
+.win10-category-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+.win10-category-count {
   font-size: 12px;
   color: #94a3b8;
 }
 
-.subject-tools-icon {
-  font-size: 24px;
+.win10-tools-scrollbox {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 48px;
+  min-height: 0;
 }
 
-.subject-tools-close {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  font-size: 14px;
-  color: #cbd5e1;
-  cursor: pointer;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  transition: all 0.15s ease;
+.win10-tools-scrollbox::-webkit-scrollbar {
+  width: 6px;
 }
 
-.subject-tools-close:hover {
-  background: rgba(239, 68, 68, 0.2);
-  border-color: rgba(239, 68, 68, 0.4);
-  color: #ef4444;
+.win10-tools-scrollbox::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
 }
 
-.subject-tools-filter-bar {
+.win10-geography-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px 20px;
-  background: rgba(0, 0, 0, 0.16);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 12px 18px;
+  margin-bottom: 16px;
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.3) 0%, rgba(14, 165, 233, 0.15) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 10px;
+  color: #f8fafc;
 }
 
-.subject-search-input {
-  flex: 1;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-  padding: 8px 14px;
-  border-radius: 8px;
+.win10-geo-open-btn {
+  padding: 8px 16px;
   font-size: 13px;
+  background: #0284c7;
+  color: #ffffff;
+  font-weight: 600;
+  border: 1px solid #38bdf8;
+  border-radius: 6px;
+  cursor: pointer;
   transition: all 0.15s ease;
 }
 
-.subject-search-input:focus {
-  border-color: #38bdf8;
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+.win10-geo-open-btn:hover {
+  background: #0369a1;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
 }
 
-.subject-tools-tabs {
-  display: flex;
-  gap: 8px;
-  padding: 10px 20px;
-  background: rgba(0, 0, 0, 0.12);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  overflow-x: auto;
-  white-space: nowrap;
-}
-
-.tab-btn {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #cbd5e1;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tab-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: #fff;
-  transform: translateY(-1px);
-}
-
-.tab-btn.active {
-  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
-  border-color: #38bdf8;
-  color: #fff;
-  font-weight: 600;
-  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.4);
-}
-
-.subject-tools-body {
-  padding: 20px;
-  overflow-y: auto;
-  flex: 1;
-}
-
-.tools-grid {
+/* ─── 3 Tiles Per Row Grid ────────────────────────────────────────────────── */
+.win10-tools-grid-3col {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 
-.tool-card {
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+.win10-tool-tile {
+  background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  min-height: 128px;
+  position: relative;
+  box-sizing: border-box;
 }
 
-.tool-card:hover {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: #0091ff;
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+.win10-tool-tile:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: #38bdf8;
+  transform: translateY(-3px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 18px rgba(56, 189, 248, 0.22);
 }
 
-.tool-card-top {
+.win10-tile-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
 }
 
-.tool-card-badge {
+.win10-tile-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.win10-tile-badge {
   background: rgba(56, 189, 248, 0.15);
   border: 1px solid rgba(56, 189, 248, 0.35);
   color: #38bdf8;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 9999px;
   letter-spacing: 0.3px;
 }
 
-.tool-card-icon {
-  font-size: 26px;
-}
-
-.no-tools-message {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 48px 20px;
-  color: #64748b;
-}
-
-.no-tools-message span {
-  font-size: 36px;
-  display: block;
-  margin-bottom: 12px;
-}
-
-.tool-card h4 {
+.win10-tile-title {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #f1f5f9;
+  line-height: 1.3;
 }
 
-.tool-card p {
+.win10-tile-desc {
   margin: 0 0 12px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: #94a3b8;
   line-height: 1.4;
   flex: 1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.insert-btn {
-  background: linear-gradient(135deg, rgba(2, 132, 199, 0.25) 0%, rgba(14, 165, 233, 0.15) 100%);
-  border: 1px solid rgba(56, 189, 248, 0.4);
+.win10-tile-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+.win10-tile-action {
+  font-size: 11.5px;
+  font-weight: 600;
   color: #38bdf8;
-  border-radius: 7px;
-  padding: 8px 12px;
-  font-size: 12px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 6px;
+  padding: 4px 10px;
+  transition: all 0.15s ease;
+}
+
+.win10-tool-tile:hover .win10-tile-action {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+}
+
+.win10-no-tools {
+  text-align: center;
+  padding: 56px 20px;
+  color: #64748b;
+}
+
+.win10-clear-filter-btn {
+  background: #0284c7;
+  color: #ffffff;
+  border: 1px solid #38bdf8;
+  padding: 8px 18px;
+  border-radius: 6px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  margin-top: 10px;
+  transition: all 0.15s ease;
 }
 
-.tool-card:hover .insert-btn {
-  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
-  border-color: #38bdf8;
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.4);
+.win10-clear-filter-btn:hover {
+  background: #0369a1;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
 }
 
-.geometry-instrument-card {
-  background: #1b2230;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
-  padding: 16px;
-}
-
-.instrument-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.instrument-header h4 {
-  margin: 0;
-  font-size: 15px;
-  color: #f8fafc;
-}
-
-.instrument-header p {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: #94a3b8;
-}
-
-.ruler-preview-strip {
-  height: 50px;
-  background: linear-gradient(180deg, #f8fafc, #e2e8f0);
-  border: 1px solid #94a3b8;
-  border-radius: 6px;
-  padding: 4px 8px;
-  box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
-  display: flex;
-  align-items: flex-start;
-}
-
-.ruler-marks {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-}
-
-.ruler-tick {
-  color: #1e293b;
-  font-size: 11px;
-  font-weight: 700;
-  border-top: 2px solid #0f172a;
-  padding-top: 2px;
-}
-
-.ruler-select {
-  background: #0f172a;
-  color: #f1f5f9;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 6px;
-  padding: 6px 10px;
-  font-size: 12px;
-}
-
-/* ─── Compact / 1366x768 Display Responsiveness ────────────────────────────── */
-@media screen and (max-width: 1400px), screen and (max-height: 800px) {
-  .subject-tools-modal {
-    width: 95%;
-    max-width: 860px;
-    height: 90vh;
-    max-height: 90vh;
+/* ─── Compact Screen Responsiveness ────────────────────────────────────────── */
+@media screen and (max-width: 1200px) {
+  .subject-tools-win10-panel {
+    width: 95vw;
+    height: calc(100vh - 44px);
   }
-  .subject-tools-header {
-    padding: 8px 16px;
+  .win10-tools-grid-3col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .subject-tools-title-group h3 {
-    font-size: 15px;
-  }
-  .subject-tools-title-group p {
-    font-size: 11px;
-  }
-  .subject-tools-icon {
-    font-size: 18px;
-  }
-  .subject-tools-filter-bar {
-    padding: 6px 14px;
-    gap: 10px;
-  }
-  .subject-search-input {
-    padding: 6px 10px;
-    font-size: 12px;
-  }
-  .mode-btn {
-    padding: 4px 8px;
-    font-size: 11px;
-  }
-  .subject-tools-tabs {
-    padding: 6px 14px;
-    gap: 4px;
-  }
-  .tab-btn {
-    padding: 5px 10px;
-    font-size: 12px;
-  }
-  .subject-tools-body {
-    padding: 12px;
-  }
-  .tools-grid {
-    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-    gap: 10px;
-  }
-  .tool-card {
-    padding: 10px;
-  }
-  .tool-card-icon {
-    font-size: 20px;
-  }
-  .tool-card h4 {
-    font-size: 13px;
-    margin-bottom: 2px;
-  }
-  .tool-card p {
-    font-size: 11px;
-    margin-bottom: 6px;
-    line-height: 1.3;
-  }
-  .tool-card-badge {
-    font-size: 9px;
-    padding: 2px 6px;
-  }
-  .tool-card .insert-btn {
-    padding: 5px 8px;
-    font-size: 11px;
-  }
-}
-
-[data-toolbar-scale="compact"] .subject-tools-modal {
-  width: 95%;
-  max-width: 860px;
-  height: 90vh;
-  max-height: 90vh;
-}
-[data-toolbar-scale="compact"] .tools-grid {
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 10px;
-}
-[data-toolbar-scale="compact"] .tool-card {
-  padding: 10px;
-}
-[data-toolbar-scale="compact"] .tool-card-icon {
-  font-size: 20px;
-}
-[data-toolbar-scale="compact"] .tool-card h4 {
-  font-size: 13px;
-}
-[data-toolbar-scale="compact"] .tool-card p {
-  font-size: 11px;
 }

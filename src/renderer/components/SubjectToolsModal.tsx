@@ -60,7 +60,7 @@ interface SubjectToolsModalProps {
 
 export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.ReactElement {
   const { docState, docDispatch, commandSystem } = useAppContext();
-  const [activeSubject, setActiveSubject] = useState<SubjectId | 'all'>('commonResources');
+  const [activeSubject, setActiveSubject] = useState<SubjectId | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Submodal States
@@ -120,6 +120,11 @@ export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.Re
   const [apparatusMode, setApparatusMode] = useState<ApparatusMode>('beaker');
   const [digitalCircuitMode, setDigitalCircuitMode] = useState<'mux' | 'adder' | 'flipflop' | 'counter'>('mux');
 
+  const handleSubmodalClose = () => {
+    setActiveSubmodal(null);
+    onClose();
+  };
+
   const handleSubmodalInsertSuccess = () => {
     setActiveSubmodal(null);
     onClose();
@@ -127,20 +132,26 @@ export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.Re
 
   const currentPageIndex = docState.currentPageIndex;
 
-  const subjects = SubjectRegistry.getAllModules();
+  const subjects = SubjectRegistry.getAllModules().filter((m) => (m.id as string) !== 'generalTeaching');
 
   // Filter tools based on active tab and query
-  const allTools = SubjectRegistry.getAllTools();
+  const allTools = SubjectRegistry.getAllTools().filter((t) => (t.subjectId as string) !== 'generalTeaching');
+  const cleanQuery = searchQuery.trim().toLowerCase();
+
   const displayedTools = allTools.filter((t) => {
+    // If user has typed a search query, search globally across ALL subjects
+    if (cleanQuery.length > 0) {
+      return (
+        t.name.toLowerCase().includes(cleanQuery) ||
+        t.description.toLowerCase().includes(cleanQuery) ||
+        t.category.toLowerCase().includes(cleanQuery) ||
+        t.subjectId.toLowerCase().includes(cleanQuery) ||
+        t.tags?.some((tag) => tag.toLowerCase().includes(cleanQuery))
+      );
+    }
+    // Otherwise filter by selected subject tab
     if (activeSubject !== 'all' && t.subjectId !== activeSubject) return false;
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      t.name.toLowerCase().includes(q) ||
-      t.description.toLowerCase().includes(q) ||
-      t.category.toLowerCase().includes(q) ||
-      t.tags?.some((tag) => tag.toLowerCase().includes(q))
-    );
+    return true;
   });
 
   const handleToolClick = (tool: SubjectTool) => {
@@ -323,263 +334,309 @@ export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.Re
 
   return (
     <>
-      <div
-        className="subject-tools-overlay"
-        style={{ '--board-bg-color': boardBgColor } as React.CSSProperties}
-        onClick={onClose}
-      >
+      {/* Subject Tools Windows 10 Start Menu Side Panel - ONLY shown when no submodal is active */}
+      {!activeSubmodal && (
         <div
-          className="subject-tools-modal"
+          className="subject-tools-overlay win10-panel-overlay"
+          style={{ '--board-bg-color': boardBgColor } as React.CSSProperties}
+          onClick={onClose}
+        >
+        <div
+          className="subject-tools-win10-panel"
           style={{ '--board-bg-color': boardBgColor } as React.CSSProperties}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header */}
-          <div className="subject-tools-header">
-            <div className="subject-tools-title-group">
-              <span className="subject-tools-icon">🎓</span>
-              <div>
-                <h3>Subject Teaching Platform</h3>
-                <p>Curriculum STEM modules, instruments, interactive simulators & diagrams</p>
+          {/* Left Rail: Subject Navigation List (Windows 10 Start Menu style) */}
+          <div className="win10-subject-sidebar">
+            <div className="win10-sidebar-header">
+              <span className="win10-sidebar-icon">📚</span>
+              <div className="win10-sidebar-brand">
+                <span className="win10-brand-title">Subject Hub</span>
+                <span className="win10-brand-subtitle">Curriculum STEM Tools</span>
               </div>
             </div>
-            <button className="subject-tools-close" onClick={onClose} aria-label="Close">
-              ✕
-            </button>
-          </div>
 
-          {/* Search Bar */}
-          <div className="subject-tools-filter-bar">
-            <input
-              type="text"
-              className="subject-search-input"
-              placeholder="Search tools, formulas, diagrams (e.g. Ruler, Ohm, Bohr, Binary Tree, AND gate)..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
-          {/* Subject Category Tabs */}
-          <div className="subject-tools-tabs">
-            <button
-              className={`tab-btn ${activeSubject === 'all' ? 'active' : ''}`}
-              onClick={() => setActiveSubject('all')}
-            >
-              🌟 All Subjects
-            </button>
-            {subjects.map((sub) => (
+            <div className="win10-subject-list">
               <button
-                key={sub.id}
-                className={`tab-btn ${activeSubject === sub.id ? 'active' : ''}`}
-                onClick={() => setActiveSubject(sub.id)}
-              >
-                {sub.icon} {sub.name}
-              </button>
-            ))}
-          </div>
-
-          {/* Content Body */}
-          <div className="subject-tools-body">
-            {activeSubject === 'geography' && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '12px 18px',
-                  margin: '0 0 16px 0',
-                  background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.25) 0%, rgba(14, 165, 233, 0.12) 100%)',
-                  border: '1px solid rgba(56, 189, 248, 0.4)',
-                  borderRadius: '10px',
-                  color: '#f8fafc',
+                className={`win10-subject-btn ${activeSubject === 'all' && !searchQuery ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveSubject('all');
+                  setSearchQuery('');
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <span style={{ fontSize: '28px' }}>🌍</span>
-                  <div>
-                    <strong style={{ fontSize: '14.5px', display: 'block', color: '#38bdf8' }}>
-                      Geography Resource Centre
-                    </strong>
-                    <span style={{ fontSize: '12px', color: '#cbd5e1' }}>
-                      Official Survey of India maps, Topography, River Basins, 3D Globe & Outline Maps
-                    </span>
-                  </div>
-                </div>
+                <span className="win10-subject-btn-icon">🌟</span>
+                <span className="win10-subject-btn-label">All Subjects</span>
+                {activeSubject === 'all' && !searchQuery && <div className="win10-active-bar" />}
+              </button>
+
+              {subjects.map((sub) => (
                 <button
-                  className="insert-btn"
-                  style={{ width: 'auto', padding: '8px 16px', fontSize: '13px', background: '#0284c7', color: '#ffffff', fontWeight: 600, border: 'none', borderRadius: '6px', cursor: 'pointer' }}
-                  onClick={() => setActiveSubmodal('geographyResourceCentre')}
+                  key={sub.id}
+                  className={`win10-subject-btn ${activeSubject === sub.id && !searchQuery ? 'active' : ''}`}
+                  onClick={() => {
+                    setActiveSubject(sub.id);
+                    setSearchQuery('');
+                  }}
                 >
-                  Open Resource Centre ↗
+                  <span className="win10-subject-btn-icon">{sub.icon}</span>
+                  <span className="win10-subject-btn-label">{sub.name}</span>
+                  {activeSubject === sub.id && !searchQuery && <div className="win10-active-bar" />}
                 </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Right Area: Header, Search, Category Info, and 3-Tile Grid */}
+          <div className="win10-content-area">
+            {/* Header & Global Search Bar */}
+            <div className="win10-header-bar">
+              <div className="win10-search-container">
+                <span className="win10-search-icon">🔍</span>
+                <input
+                  type="text"
+                  className="win10-search-input"
+                  placeholder="Search tools, formulas, diagrams (e.g. Ruler, Ohm, Bohr, Tree, AND gate)..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  autoFocus
+                />
+                {searchQuery && (
+                  <button
+                    className="win10-search-clear-btn"
+                    onClick={() => setSearchQuery('')}
+                    title="Clear search"
+                  >
+                    ✕
+                  </button>
+                )}
               </div>
-            )}
-            <div className="tools-grid">
-              {displayedTools.map((tool) => (
-                <div key={tool.id} className="tool-card" onClick={() => handleToolClick(tool)}>
-                  <div className="tool-card-top">
-                    <span className="tool-card-icon">{tool.icon}</span>
-                    {tool.badge && <span className="tool-card-badge">{tool.badge}</span>}
+              <button className="win10-close-btn" onClick={onClose} aria-label="Close" title="Close Panel">
+                ✕
+              </button>
+            </div>
+
+            {/* Subheader / Status Info */}
+            <div className="win10-category-banner">
+              <div className="win10-category-meta">
+                <h3 className="win10-category-title">
+                  {searchQuery.trim()
+                    ? `Search Results for "${searchQuery}"`
+                    : activeSubject === 'all'
+                    ? 'All Teaching Resources'
+                    : subjects.find((s) => s.id === activeSubject)?.name || 'Subject Tools'}
+                </h3>
+                <span className="win10-category-count">
+                  {displayedTools.length} {displayedTools.length === 1 ? 'tool' : 'tools'} available
+                </span>
+              </div>
+            </div>
+
+            {/* Scrollable Body with 3 Tiles Per Row */}
+            <div className="win10-tools-scrollbox">
+              {activeSubject === 'geography' && !searchQuery && (
+                <div className="win10-geography-banner">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                    <span style={{ fontSize: '32px' }}>🌍</span>
+                    <div>
+                      <strong style={{ fontSize: '15px', display: 'block', color: '#38bdf8' }}>
+                        Geography Resource Centre
+                      </strong>
+                      <span style={{ fontSize: '12px', color: '#cbd5e1' }}>
+                        Official Survey of India maps, Topography, River Basins, 3D Globe & Outline Maps
+                      </span>
+                    </div>
                   </div>
-                  <h4>{tool.name}</h4>
-                  <p>{tool.description}</p>
-                  <button className="insert-btn">
-                    {tool.interactiveModal ? 'Open Interactive Tool ↗' : 'Insert on Board'}
+                  <button
+                    className="win10-geo-open-btn"
+                    onClick={() => setActiveSubmodal('geographyResourceCentre')}
+                  >
+                    Open Resource Centre ↗
                   </button>
                 </div>
-              ))}
+              )}
+
+              <div className="win10-tools-grid-3col">
+                {displayedTools.map((tool) => (
+                  <div
+                    key={tool.id}
+                    className="win10-tool-tile"
+                    onClick={() => handleToolClick(tool)}
+                    title={tool.description}
+                  >
+                    <div className="win10-tile-top">
+                      <span className="win10-tile-icon">{tool.icon}</span>
+                      {tool.badge && <span className="win10-tile-badge">{tool.badge}</span>}
+                    </div>
+                    <h4 className="win10-tile-title">{tool.name}</h4>
+                    <p className="win10-tile-desc">{tool.description}</p>
+                    <div className="win10-tile-bottom">
+                      <span className="win10-tile-action">
+                        {tool.interactiveModal ? 'Open Tool ↗' : '+ Insert on Board'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
               {displayedTools.length === 0 && (
-                <div className="no-tools-message">
-                  <span>🔍</span>
-                  <p>No subject tools found matching "{searchQuery}".</p>
+                <div className="win10-no-tools">
+                  <span style={{ fontSize: '36px' }}>🔍</span>
+                  <p style={{ margin: '12px 0 6px', fontSize: '14px', color: '#94a3b8' }}>
+                    No subject tools found matching "{searchQuery}".
+                  </p>
+                  <button className="win10-clear-filter-btn" onClick={() => setSearchQuery('')}>
+                    Show All Tools
+                  </button>
                 </div>
               )}
             </div>
           </div>
         </div>
       </div>
+      )}
 
       {/* Interactive Submodals */}
       {activeSubmodal === 'calculator' && (
         <ScientificCalculatorModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'periodicTable' && (
         <PeriodicTableModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'functionPlotter' && (
         <FunctionPlotterModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'equationBalancer' && (
         <EquationBalancerModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'logicGate' && (
         <LogicGateModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'truthTable' && (
         <TruthTableModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'karnaughMap' && (
         <KarnaughMapModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'angleConstruction' && (
         <AngleConstructionModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'cartesianPlane' && (
         <CartesianPlaneModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'cartesian3DPlane' && (
         <Cartesian3DPlaneModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'numberLine' && (
         <NumberLineModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'geometry3D' && (
         <Geometry3DModal
           defaultSolid={selectedSolidType}
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'resistor' && (
         <ResistorModal
           defaultMode={resistorMode}
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'circuitDiagram' && (
         <CircuitDiagramModal
           defaultMode={circuitMode}
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'forceVector' && (
         <ForceVectorModal
           defaultMode="forceVector"
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'resultantForce' && (
         <ForceVectorModal
           defaultMode="resultantForce"
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'freeBodyDiagram' && (
         <FreeBodyDiagramModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'motionDiagram' && (
         <MotionDiagramModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'elementCard' && (
         <ElementCardModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'bohrModel' && (
         <BohrModelModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'labApparatus' && (
         <LabApparatusModal
           defaultMode={apparatusMode}
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'codeEditor' && (
         <CodeEditorModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'pseudocodeEditor' && (
         <PseudocodeModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
           onConvertToFlowchart={(pseudo, title) => {
             setBridgePseudocode(pseudo);
@@ -592,104 +649,104 @@ export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.Re
         <FlowchartBuilderModal
           initialPseudocode={bridgePseudocode || undefined}
           initialTitle={bridgeTitle || undefined}
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'traceTable' && (
         <TraceTableModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'callStack' && (
         <CallStackModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'memoryLayout' && (
         <MemoryLayoutModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'linkedList' && (
         <LinkedListModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'treeGraph' && (
         <TreeGraphModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'sortingSearching' && (
         <SortingSearchingModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'databaseTable' && (
         <DatabaseTableModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'cpuArchitecture' && (
         <CpuArchModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'instructionCycle' && (
         <InstructionCycleModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'networkTopology' && (
         <NetworkTopologyModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'digitalCircuit' && (
         <DigitalCircuitModal
           defaultMode={digitalCircuitMode}
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'hierarchyChart' && (
         <HierarchyChartModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'mindmap' && (
         <MindmapModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'timeline' && (
         <TimelineModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'processChart' && (
         <ProcessChartModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onInsertSuccess={handleSubmodalInsertSuccess}
         />
       )}
       {activeSubmodal === 'geographyResourceCentre' && (
         <GeographyResourceCentreModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
           onOpenAtlas={() => setActiveSubmodal('geographyAtlas')}
           onOpenGlobe={() => setActiveSubmodal('globe3DModal')}
           onOpenGisLab={() => setActiveSubmodal('gisThematicLab')}
@@ -698,22 +755,22 @@ export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.Re
       {activeSubmodal === 'geographyOutlineMaps' && (
         <GeographyResourceCentreModal
           onlyOutlineMaps={true}
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
         />
       )}
       {activeSubmodal === 'geographyAtlas' && (
         <GeographyAtlasModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
         />
       )}
       {activeSubmodal === 'globe3DModal' && (
         <Globe3DModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
         />
       )}
       {activeSubmodal === 'gisThematicLab' && (
         <GisThematicModal
-          onClose={() => setActiveSubmodal(null)}
+          onClose={handleSubmodalClose}
         />
       )}
     </>

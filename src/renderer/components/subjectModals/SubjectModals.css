@@ -10,7 +10,7 @@
   background: rgba(0, 0, 0, 0.32);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  z-index: 1100;
+  z-index: 3000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -29,67 +29,270 @@
 }
 
 .submodal-container,
-.subject-submodal-card {
+.subject-submodal-card,
+.subject-submodal-container {
   width: 90%;
   max-width: 680px;
-  background: color-mix(in srgb, var(--board-bg-color, #1b4332) 46%, rgba(15, 23, 42, 0.76));
+  background: color-mix(in srgb, var(--board-bg-color, #1b4332) 46%, rgba(15, 23, 42, 0.88));
   backdrop-filter: blur(32px) saturate(180%);
   -webkit-backdrop-filter: blur(32px) saturate(180%);
   border: 1px solid rgba(56, 189, 248, 0.35);
   border-radius: 14px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.1);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   color: #f8fafc;
 }
 
-.submodal-header {
+.subject-submodal-container.wide {
+  max-width: 980px;
+  height: 84vh;
+  max-height: 84vh;
+}
+
+.submodal-header,
+.subject-submodal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
-  background: rgba(0, 0, 0, 0.28);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 16px 22px;
+  background: rgba(10, 15, 28, 0.7);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
 }
 
-.submodal-title {
+.submodal-title,
+.subject-submodal-title {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.submodal-title span {
-  font-size: 24px;
+.submodal-title span,
+.subject-submodal-title .icon {
+  font-size: 26px;
+  line-height: 1;
 }
 
-.submodal-title h3 {
+.submodal-title h3,
+.subject-submodal-title h3 {
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 700;
   color: #ffffff;
 }
 
-.submodal-title p {
+.submodal-title p,
+.subject-submodal-title p {
   margin: 2px 0 0;
   font-size: 12px;
   color: #94a3b8;
 }
 
-.submodal-close {
-  background: transparent;
-  border: none;
-  font-size: 18px;
+.submodal-close,
+.subject-submodal-close {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 14px;
   color: #94a3b8;
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: all 0.15s ease;
 }
 
-.submodal-close:hover {
-  background: rgba(255, 255, 255, 0.1);
+.submodal-close:hover,
+.subject-submodal-close:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #ef4444;
+}
+
+.subject-submodal-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 16px 20px;
+}
+
+.subject-submodal-body.two-col {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 18px;
+}
+
+.cs-left-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.cs-left-panel::-webkit-scrollbar {
+  width: 6px;
+}
+
+.cs-left-panel::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+}
+
+.cs-control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cs-control-group label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cs-action-btn-sm {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cs-action-btn-sm:hover {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.35);
   color: #ffffff;
+}
+
+.cs-action-btn-sm.active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+}
+
+.cs-action-btn-sm.primary {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.cs-action-btn-sm.primary:hover {
+  background: #0369a1;
+}
+
+.cs-action-btn-sm.danger {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #f87171;
+}
+
+.cs-action-btn-sm.danger:hover {
+  background: rgba(239, 68, 68, 0.3);
+  color: #ffffff;
+}
+
+.cs-modal-input,
+.cs-modal-select {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  color: #f8fafc;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  outline: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cs-modal-input:focus,
+.cs-modal-select:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+
+.cs-preview-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 10px;
+}
+
+.cs-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.cs-preview-canvas-container {
+  flex: 1;
+  min-height: 0;
+  background: #090d16;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 20px;
+  overflow: auto;
+}
+
+.cs-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.subject-cancel-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #94a3b8;
+  padding: 8px 18px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.subject-cancel-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.subject-insert-btn {
+  background: linear-gradient(135deg, #0284c7, #0369a1);
+  border: 1px solid #38bdf8;
+  color: #ffffff;
+  padding: 8px 20px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+  transition: all 0.15s ease;
+}
+
+.subject-insert-btn:hover {
+  background: linear-gradient(135deg, #0369a1, #075985);
+  box-shadow: 0 6px 18px rgba(56, 189, 248, 0.45);
+  transform: translateY(-1px);
 }
 
 .submodal-footer {

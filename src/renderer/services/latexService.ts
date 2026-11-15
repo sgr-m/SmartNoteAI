@@ -475,8 +475,8 @@ export function measureLatexSize(
   if (typeof document === 'undefined') {
     const chars = estimateLatexVisualCharCount(cleanExpr);
     return {
-      width: Math.max(60, Math.ceil(chars * fontSize * 0.65) + 16),
-      height: Math.max(36, Math.ceil(fontSize * 1.5) + 12),
+      width: Math.max(30, Math.ceil(chars * fontSize * 0.65) + 12),
+      height: Math.max(24, Math.ceil(fontSize * 1.2) + 8),
     };
   }
 
@@ -490,6 +490,9 @@ export function measureLatexSize(
       measureContainer.style.visibility = 'hidden';
       measureContainer.style.pointerEvents = 'none';
       measureContainer.style.zIndex = '-1000';
+      const style = document.createElement('style');
+      style.textContent = '.katex-display { margin: 0 !important; padding: 0 !important; } .katex { font-family: KaTeX_Main, "Cambria Math", "Times New Roman", serif !important; }';
+      measureContainer.appendChild(style);
       document.body.appendChild(measureContainer);
     }
 
@@ -504,13 +507,14 @@ export function measureLatexSize(
     span.innerHTML = success ? html : cleanExpr;
     measureContainer.appendChild(span);
 
-    const rect = span.getBoundingClientRect();
+    const katexEl = span.querySelector<HTMLElement>('.katex-html') || span.querySelector<HTMLElement>('.katex') || span;
+    const rect = katexEl.getBoundingClientRect();
     measureContainer.removeChild(span);
 
     if (rect.width > 0) {
       const measured = {
-        width: Math.max(80, Math.ceil(rect.width) + 36),
-        height: Math.max(40, Math.ceil(rect.height) + 20),
+        width: Math.max(30, Math.ceil(rect.width) + 12),
+        height: Math.max(24, Math.ceil(rect.height) + 8),
       };
       latexSizeCache.set(cacheKey, measured);
       return measured;
@@ -519,16 +523,16 @@ export function measureLatexSize(
     // JSDOM / headless layout fallback
     const visualChars = estimateLatexVisualCharCount(cleanExpr);
     const measured = {
-      width: Math.max(80, Math.ceil(visualChars * fontSize * 0.75) + 36),
-      height: Math.max(44, Math.ceil(fontSize * 1.8) + 20),
+      width: Math.max(30, Math.ceil(visualChars * fontSize * 0.7) + 12),
+      height: Math.max(24, Math.ceil(fontSize * 1.2) + 8),
     };
     latexSizeCache.set(cacheKey, measured);
     return measured;
   } catch {
     const visualChars = estimateLatexVisualCharCount(cleanExpr);
     return {
-      width: Math.max(80, Math.ceil(visualChars * fontSize * 0.75) + 36),
-      height: Math.max(44, Math.ceil(fontSize * 1.8) + 20),
+      width: Math.max(30, Math.ceil(visualChars * fontSize * 0.7) + 12),
+      height: Math.max(24, Math.ceil(fontSize * 1.2) + 8),
     };
   }
 }
@@ -553,8 +557,8 @@ export function latexToSvgDataUrl(
     return markdownToSvgDataUrl(rawText, color, fontSize, 'Inter, -apple-system, sans-serif', width, height);
   }
   // Ensure crisp dimensions that match the formula's true aspect ratio with snug, clean padding
-  const w = Math.max(60, Math.round(width));
-  const h = Math.max(36, Math.round(height));
+  const w = Math.max(24, Math.round(width));
+  const h = Math.max(20, Math.round(height));
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
     <style>
@@ -564,7 +568,7 @@ export function latexToSvgDataUrl(
       .katex {
         font-family: KaTeX_Main, 'Cambria Math', 'Times New Roman', serif !important;
       }
-      .katex-display { margin: 0 !important; }
+      .katex-display { margin: 0 !important; padding: 0 !important; }
       /* ]]> */
     </style>
     <foreignObject x="0" y="0" width="${w}" height="${h}">

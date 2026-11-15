@@ -33,6 +33,7 @@ import { DesktopAnnotationOverlay } from './DesktopAnnotationOverlay';
 import { FloatingTimerWidget } from './FloatingTimerWidget';
 import { ScreenshotModal } from './ScreenshotModal';
 import { AreaScreenshotOverlay } from './AreaScreenshotOverlay';
+import { SlidingDockToolbar } from './SlidingDockToolbar';
 import type { PresentationTool } from './PresentationFloatingToolbar';
 import { AIChatSidePanel } from './aiChat/AIChatSidePanel';
 import { WebBrowserModal } from './browser/WebBrowserModal';
@@ -1003,6 +1004,22 @@ export function Shell(): React.ReactElement {
 
           {/* Floating Status Bar */}
           {!isPresentationMode && <StatusBar />}
+
+          {/* Secondary Sliding Dock Toolbar (Top / Left / Right) */}
+          <SlidingDockToolbar
+            onActivatePresentationTool={activatePresentationTool}
+            activePresentationTool={activePresentationTool}
+            onOpenVectorDiagram={() => {
+              setVectorDiagramInitialCode(undefined);
+              setShowVectorDiagramModal(true);
+            }}
+            onToggleBrowser={() => setShowBrowser((prev) => !prev)}
+            isBrowserOpen={showBrowser}
+            onToggleTimer={() => setShowTimer((t) => !t)}
+            isTimerOpen={showTimer}
+            onScreenshot={handleScreenshot}
+            onOpenActivities={() => setShowActivities(true)}
+          />
 
           {/* Bottom Docked Toolbar (Reference Image 1) */}
           <Toolbar

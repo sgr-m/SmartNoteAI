@@ -35,9 +35,9 @@ describe('Subject Tool Registry System', () => {
     initializeSubjectModules();
   });
 
-  it('registers all 8 core curriculum modules with Common Resources first', () => {
+  it('registers all 7 core curriculum modules with Common Resources first', () => {
     const modules = SubjectRegistry.getAllModules();
-    expect(modules.length).toBe(8);
+    expect(modules.length).toBe(7);
 
     const ids = modules.map((m) => m.id);
     expect(ids[0]).toBe('commonResources'); // Placed at the beginning of other tabs
@@ -48,7 +48,7 @@ describe('Subject Tool Registry System', () => {
     expect(ids).toContain('computerScience');
     expect(ids).toContain('digitalLogic');
     expect(ids).toContain('geography');
-    expect(ids).toContain('generalTeaching');
+    expect(ids).not.toContain('generalTeaching'); // General teaching module removed from platform tabs per user instruction
     expect(ids).not.toContain('flowcharts'); // Flowchart module removed from platform tabs
   });
 
@@ -60,7 +60,6 @@ describe('Subject Tool Registry System', () => {
     const csTools = SubjectRegistry.getToolsBySubject('computerScience');
     const logicTools = SubjectRegistry.getToolsBySubject('digitalLogic');
     const geoTools = SubjectRegistry.getToolsBySubject('geography');
-    const generalTools = SubjectRegistry.getToolsBySubject('generalTeaching');
 
     expect(commonTools.length).toBeGreaterThanOrEqual(4);
     expect(mathTools.length).toBeGreaterThanOrEqual(10);
@@ -69,7 +68,6 @@ describe('Subject Tool Registry System', () => {
     expect(csTools.length).toBeGreaterThanOrEqual(10);
     expect(logicTools.length).toBeGreaterThanOrEqual(7);
     expect(geoTools.length).toBeGreaterThanOrEqual(6);
-    expect(generalTools.length).toBeGreaterThanOrEqual(6);
 
     const commonToolIds = commonTools.map((t) => t.id);
     expect(commonToolIds).toContain('common-hierarchy-chart');

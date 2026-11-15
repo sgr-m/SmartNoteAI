@@ -320,34 +320,37 @@ export function setupIpcHandlers(services: Services): void {
     if (!win || win.isDestroyed()) return;
 
     if (wasFullScreenBeforeDesktop) {
-      // Elevate above Windows taskbar and set fullscreen BEFORE showing
-      win.setAlwaysOnTop(true, 'screen-saver');
-      if (!win.isFullScreen()) {
-        win.setFullScreen(true);
-      }
       if (win.isMinimized()) {
         win.restore();
       }
       win.show();
+      win.setFullScreen(true);
+      win.setAlwaysOnTop(true, 'screen-saver');
       win.focus();
       win.webContents.send('window:setPresentationMode', true);
+      setTimeout(() => {
+        if (win && !win.isDestroyed() && wasFullScreenBeforeDesktop) {
+          if (!win.isFullScreen()) {
+            win.setFullScreen(true);
+          }
+          win.setAlwaysOnTop(true, 'screen-saver');
+        }
+      }, 50);
     } else if (wasMaximizedBeforeDesktop) {
-      win.setAlwaysOnTop(false);
       if (win.isMinimized()) {
         win.restore();
       }
-      if (!win.isMaximized()) {
-        win.maximize();
-      }
       win.show();
+      win.maximize();
+      win.setAlwaysOnTop(false);
       win.focus();
       win.webContents.send('window:setPresentationMode', false);
     } else {
-      win.setAlwaysOnTop(false);
       if (win.isMinimized()) {
         win.restore();
       }
       win.show();
+      win.setAlwaysOnTop(false);
       win.focus();
       win.webContents.send('window:setPresentationMode', false);
     }
@@ -376,7 +379,7 @@ export function setupIpcHandlers(services: Services): void {
       frame: false,
       transparent: true,
       alwaysOnTop: true,
-      focusable: true,
+      focusable: false, // Do not steal focus from backdrop apps (e.g. fullscreen VS Code) so taskbar stays hidden
       resizable: false,
       skipTaskbar: true,
       title: 'SmartBoard Studio - Return',
@@ -409,8 +412,7 @@ export function setupIpcHandlers(services: Services): void {
     await annotationWindow.loadURL(overlayUrl);
 
     if (annotationWindow && !annotationWindow.isDestroyed()) {
-      annotationWindow.show();
-      annotationWindow.focus();
+      annotationWindow.showInactive(); // Show without taking focus away from underlying fullscreen app
     }
 
     annotationWindow.on('closed', () => {
@@ -436,11 +438,32 @@ export function setupIpcHandlers(services: Services): void {
     );
     wasMaximizedBeforeDesktop = callerWin ? callerWin.isMaximized() : false;
 
-    await openDesktopOverlayWindow(callerWin, callerBounds);
     if (callerWin && !callerWin.isDestroyed()) {
       callerWin.setAlwaysOnTop(false);
-      callerWin.hide();
+      callerWin.minimize();
+
+      // If the user unminimizes / restores the main window directly via the Windows taskbar icon,
+      // cleanly dismiss the desktop floating return pill and restore fullscreen geometry
+      const onMainRestore = () => {
+        if (annotationWindow && !annotationWindow.isDestroyed()) {
+          annotationWindow.destroy();
+          annotationWindow = null;
+        }
+        if (wasFullScreenBeforeDesktop && callerWin && !callerWin.isDestroyed()) {
+          callerWin.setFullScreen(true);
+          callerWin.setAlwaysOnTop(true, 'screen-saver');
+          callerWin.webContents.send('window:setPresentationMode', true);
+        }
+      };
+      callerWin.once('restore', onMainRestore);
     }
+
+    // Launch desktop floating return pill with a slight delay to allow the window minimize animation to start smoothly
+    setTimeout(() => {
+      openDesktopOverlayWindow(callerWin, callerBounds).catch((err) => {
+        console.error('Failed to open desktop overlay window:', err);
+      });
+    }, 120);
     return true;
   });
 

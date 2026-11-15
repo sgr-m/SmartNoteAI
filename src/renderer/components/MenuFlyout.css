@@ -1,32 +1,43 @@
-/* ─── MenuFlyout (Reference Image 5) ───────────────────────────────────────── */
+/* ─── MenuFlyout — Windows 10 Acrylic Start Menu Theme ───────────────────── */
 
 .smartboard-menu-flyout {
-  position: absolute;
-  bottom: calc(100% + 10px);
+  position: fixed;
+  bottom: 48px;
   left: 0;
-  background: #ffffff;
-  border-radius: 14px;
-  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.15);
-  border: 1px solid #d0d7de;
+  background: rgba(20, 24, 34, 0.95);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-radius: 0 10px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: none;
+  border-bottom: none;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 1px rgba(255, 255, 255, 0.2);
   z-index: 3500;
-  width: 440px;
-  max-height: calc(100vh - 70px);
+  width: 480px;
+  max-height: calc(100vh - 58px);
   overflow: hidden;
   user-select: none;
-  animation: flyoutSlideUp 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: win10StartReveal 0.22s cubic-bezier(0.1, 0.9, 0.2, 1);
+  transform-origin: bottom left;
+  display: flex;
+  flex-direction: column;
 }
 
 .smartboard-menu-flyout.align-right {
   left: auto;
   right: 0;
+  border-radius: 10px 0 0 0;
+  border-right: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  transform-origin: bottom right;
 }
 
-@keyframes flyoutSlideUp {
-  from {
+@keyframes win10StartReveal {
+  0% {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(18px) scale(0.97);
   }
-  to {
+  100% {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
@@ -37,18 +48,58 @@
   to { transform: rotate(360deg); }
 }
 
+/* ─── Windows 10 Start Header ────────────────────────────────────────────── */
+.win10-start-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px 8px 14px;
+  background: rgba(14, 17, 25, 0.7);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.win10-start-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.win10-start-burger {
+  font-size: 15px;
+  color: #94a3b8;
+  cursor: default;
+}
+
+.win10-start-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #38bdf8;
+  text-transform: uppercase;
+}
+
+.win10-start-appname {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  letter-spacing: 0.5px;
+}
+
+/* ─── Menu Layout (Left Navigation Rail + Right Live Tiles) ───────────────── */
 .menu-flyout-content {
   display: flex;
   padding: 10px;
   gap: 10px;
+  flex: 1;
+  overflow: hidden;
 }
 
-/* Left column of rounded 3D buttons */
+/* Left column navigation strip */
 .menu-left-column {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  width: 155px;
+  gap: 4px;
+  width: 145px;
   flex-shrink: 0;
 }
 
@@ -57,114 +108,185 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  background: linear-gradient(180deg, #ffffff 0%, #edf1f5 100%);
-  border: 1px solid #c2c9d2;
-  border-radius: 10px;
-  color: #1f2328;
-  font-size: 14px;
-  font-weight: 600;
+  height: 38px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  transition: all 0.1s ease;
+  transition: all 0.12s ease;
+  box-sizing: border-box;
 }
 
 .menu-category-btn:hover {
-  background: linear-gradient(180deg, #f6f8fa 0%, #e1e7ee 100%);
-  border-color: #abb3be;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 
 .menu-category-btn.active {
-  background: linear-gradient(180deg, #2b3038 0%, #171a1d 100%);
+  background: rgba(0, 120, 215, 0.32);
+  border-color: rgba(56, 189, 248, 0.5);
   color: #ffffff;
-  border-color: #171a1d;
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.25);
+  border-left: 3px solid #38bdf8;
+  box-shadow: 0 2px 8px rgba(0, 120, 215, 0.25);
 }
 
 .menu-category-btn.exit-btn {
-  margin-top: 4px;
+  margin-top: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
 }
 
 .menu-category-btn.exit-btn:hover {
-  color: #d32f2f;
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.4);
 }
 
 .menu-btn-content {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 .menu-btn-icon {
-  font-size: 18px;
+  font-size: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .menu-arrow {
-  font-size: 10px;
-  color: #8c959f;
+  font-size: 9px;
+  color: #64748b;
 }
 
 .menu-category-btn.active .menu-arrow {
-  color: #ffffff;
+  color: #38bdf8;
 }
 
-/* Right column submenu */
+/* ─── Right Column: Windows 10 Live Tiles Panel ─────────────────────────── */
 .menu-right-column {
   flex: 1;
-  min-width: 240px;
-  background: #f6f8fa;
-  border-radius: 10px;
-  border: 1px solid #e1e4e8;
+  min-width: 280px;
+  background: rgba(14, 18, 26, 0.65);
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   padding: 10px;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 90px);
+  max-height: calc(100vh - 120px);
   overflow-y: auto;
   overflow-x: hidden;
 }
 
 .menu-right-column::-webkit-scrollbar {
-  width: 4px;
+  width: 5px;
 }
 
 .menu-right-column::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(0, 0, 0, 0.2);
 }
 
 .menu-right-column::-webkit-scrollbar-thumb {
-  background: #d0d7de;
+  background: rgba(255, 255, 255, 0.2);
   border-radius: 4px;
 }
 
 .menu-right-column::-webkit-scrollbar-thumb:hover {
-  background: #afb8c1;
+  background: rgba(255, 255, 255, 0.35);
 }
 
-/* Preferences Tab Styles */
+/* ─── Windows 10 Fluent Tiles Grid ───────────────────────────────────────── */
+.submenu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.submenu-tile-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 6px;
+  min-height: 66px;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 4px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  box-sizing: border-box;
+}
+
+.submenu-tile-btn:hover {
+  background: rgba(0, 120, 215, 0.35);
+  border-color: #38bdf8;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 120, 215, 0.35), 0 0 10px rgba(56, 189, 248, 0.25);
+}
+
+.submenu-tile-btn:active {
+  transform: scale(0.96);
+}
+
+.submenu-icon-box {
+  font-size: 22px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+}
+
+.badge-new {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  background: #10b981;
+  color: white;
+  font-size: 8px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+}
+
+.submenu-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: #f1f5f9;
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* ─── Preferences Tab ────────────────────────────────────────────────────── */
 .preferences-panel {
   display: flex;
   flex-direction: column;
   padding: 4px 2px;
-  color: #24292f;
+  color: #e2e8f0;
 }
 
 .preferences-heading {
   font-size: 13px;
   font-weight: 700;
-  color: #1f2328;
+  color: #f8fafc;
   margin-bottom: 8px;
   padding-bottom: 6px;
-  border-bottom: 1px solid #e1e4e8;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .preferences-desc {
   font-size: 11px;
   line-height: 1.5;
-  color: #57606a;
+  color: #94a3b8;
   margin: 0 0 14px;
 }
 
@@ -177,7 +299,7 @@
   padding: 9px 12px;
   font-size: 12px;
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s ease;
   margin-bottom: 8px;
@@ -186,88 +308,35 @@
 }
 
 .preferences-btn.primary {
-  background: #6366f1;
-  border: 1px solid #4f46e5;
+  background: #0078d7;
+  border: 1px solid #38bdf8;
   color: #ffffff;
-  box-shadow: 0 1px 3px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 2px 8px rgba(0, 120, 215, 0.4);
 }
 
 .preferences-btn.primary:hover {
-  background: #4f46e5;
+  background: #0063b1;
+  border-color: #60a5fa;
 }
 
 .preferences-btn.secondary {
-  background: #ffffff;
-  border: 1px solid #d0d7de;
-  color: #24292f;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
 }
 
 .preferences-btn.secondary:hover {
-  background: #f6f8fa;
-  border-color: #0969da;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.25);
 }
 
-.submenu-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.submenu-tile-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 8px 4px;
-  background: #ffffff;
-  border: 1px solid #d0d7de;
-  border-radius: 8px;
-  cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  transition: all 0.1s ease;
-}
-
-.submenu-tile-btn:hover {
-  background: #eef3f9;
-  border-color: #0091ff;
-  transform: translateY(-1px);
-}
-
-.submenu-icon-box {
-  font-size: 20px;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.badge-new {
-  position: absolute;
-  top: -4px;
-  right: -8px;
-  background: #2ea44f;
-  color: white;
-  font-size: 8px;
-  font-weight: bold;
-  padding: 1px 3px;
-  border-radius: 4px;
-}
-
-.submenu-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #24292f;
-}
-
-/* ─── Update Tab Styles ────────────────────────────────────────────── */
+/* ─── Update Tab Styles ──────────────────────────────────────────────────── */
 .updater-container {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 8px 6px;
-  color: #24292f;
+  padding: 6px 2px;
+  color: #e2e8f0;
   font-size: 12px;
 }
 
@@ -275,34 +344,34 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #e1e4e8;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   padding-bottom: 6px;
 }
 
 .updater-title {
   font-weight: 700;
   font-size: 13px;
-  color: #1f2328;
+  color: #f8fafc;
 }
 
 .updater-ver-tag {
   font-size: 11px;
-  background: #eaeef2;
-  color: #57606a;
-  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  padding: 2px 8px;
   border-radius: 12px;
   font-weight: 600;
 }
 
 .updater-card {
-  background: #ffffff;
-  border: 1px solid #d0d7de;
-  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
 .updater-state-row {
@@ -310,6 +379,7 @@
   align-items: center;
   gap: 8px;
   font-size: 12px;
+  color: #cbd5e1;
 }
 
 .updater-notes-box {
@@ -317,11 +387,11 @@
   overflow-y: auto;
   font-size: 11px;
   line-height: 1.45;
-  color: #57606a;
-  background: #f6f8fa;
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.6);
   padding: 8px;
-  border-radius: 6px;
-  border: 1px solid #e1e4e8;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -329,7 +399,7 @@
 .updater-progress-track {
   width: 100%;
   height: 8px;
-  background: #e1e4e8;
+  background: rgba(255, 255, 255, 0.1);
   border-radius: 4px;
   overflow: hidden;
   margin: 4px 0;
@@ -337,7 +407,7 @@
 
 .updater-progress-bar {
   height: 100%;
-  background: linear-gradient(90deg, #0969da 0%, #2ea44f 100%);
+  background: linear-gradient(90deg, #0284c7 0%, #10b981 100%);
   transition: width 0.2s ease;
   border-radius: 4px;
 }
@@ -346,7 +416,7 @@
   display: flex;
   justify-content: space-between;
   font-size: 10px;
-  color: #57606a;
+  color: #94a3b8;
 }
 
 .updater-btn {
@@ -355,120 +425,110 @@
   justify-content: center;
   gap: 6px;
   width: 100%;
-  padding: 7px 12px;
+  padding: 8px 12px;
   font-size: 12px;
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   border: 1px solid transparent;
   transition: all 0.15s ease;
 }
 
 .updater-btn.primary {
-  background: #2ea44f;
+  background: #10b981;
   color: #ffffff;
-  box-shadow: 0 1px 3px rgba(46, 164, 79, 0.3);
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
 }
 
 .updater-btn.primary:hover {
-  background: #2c974b;
+  background: #059669;
 }
 
 .updater-btn.action {
-  background: #0969da;
+  background: #0078d7;
   color: #ffffff;
-  box-shadow: 0 1px 3px rgba(9, 105, 218, 0.3);
+  box-shadow: 0 2px 8px rgba(0, 120, 215, 0.35);
 }
 
 .updater-btn.action:hover {
-  background: #0860ca;
+  background: #0063b1;
 }
 
 .updater-btn.secondary {
-  background: #ffffff;
-  border-color: #d0d7de;
-  color: #24292f;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
 }
 
 .updater-btn.secondary:hover {
-  background: #f6f8fa;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .updater-error-box {
-  background: #ffebe9;
-  border: 1px solid #ff8182;
-  color: #cf222e;
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
   padding: 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 11px;
   line-height: 1.4;
-}
-
-/* Bottom Pointer Arrow */
-.menu-flyout-pointer {
-  position: absolute;
-  bottom: -10px;
-  left: 28px;
-  width: 0;
-  height: 0;
-  border-left: 10px solid transparent;
-  border-right: 10px solid transparent;
-  border-top: 10px solid #ffffff;
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.15));
 }
 
 /* ─── Compact / 1366x768 Display Responsiveness ────────────────────────────── */
 @media screen and (max-width: 1400px), screen and (max-height: 800px) {
   .smartboard-menu-flyout {
-    width: 410px;
-    bottom: calc(100% + 6px);
+    width: 440px;
+    bottom: 44px;
+    max-height: calc(100vh - 50px);
   }
   .menu-left-column {
-    width: 145px;
-    gap: 4px;
+    width: 135px;
+    gap: 3px;
   }
   .menu-right-column {
-    min-width: 235px;
+    min-width: 260px;
     padding: 8px;
   }
   .menu-category-btn {
-    height: 38px;
-    padding: 0 10px;
-    font-size: 13px;
+    height: 34px;
+    padding: 0 8px;
+    font-size: 12px;
   }
   .menu-btn-content {
-    gap: 8px;
+    gap: 7px;
   }
   .menu-btn-icon {
-    font-size: 16px;
+    font-size: 15px;
   }
   .menu-flyout-content {
     padding: 8px;
     gap: 8px;
   }
   .submenu-tile-btn {
-    padding: 6px 3px;
-    gap: 2px;
+    padding: 8px 4px;
+    min-height: 58px;
+    gap: 4px;
   }
   .submenu-label {
-    font-size: 11px;
+    font-size: 10px;
   }
 }
 
 [data-toolbar-scale="compact"] .smartboard-menu-flyout {
-  width: 410px;
-  bottom: calc(100% + 6px);
+  width: 440px;
+  bottom: 44px;
+  max-height: calc(100vh - 50px);
 }
 [data-toolbar-scale="compact"] .menu-left-column {
-  width: 145px;
-  gap: 4px;
+  width: 135px;
+  gap: 3px;
 }
 [data-toolbar-scale="compact"] .menu-right-column {
-  min-width: 235px;
+  min-width: 260px;
   padding: 8px;
 }
 [data-toolbar-scale="compact"] .menu-category-btn {
-  height: 38px;
-  padding: 0 10px;
-  font-size: 13px;
+  height: 34px;
+  padding: 0 8px;
+  font-size: 12px;
 }

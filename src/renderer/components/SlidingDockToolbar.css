@@ -1,0 +1,261 @@
+/**
+ * SlidingDockToolbar.css — Styling and animations for the sliding classroom tools dock
+ */
+
+.sliding-dock-container {
+  position: absolute;
+  z-index: 2400;
+  display: flex;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none; /* Container is transparent, only inner elements clickable */
+}
+
+/* ─── Position: TOP (Default) ──────────────────────────────────────────────── */
+.sliding-dock-container.dock-pos-top {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  flex-direction: column;
+  align-items: center;
+}
+
+.sliding-dock-container.dock-pos-top.is-collapsed {
+  transform: translateX(-50%) translateY(-100%);
+}
+
+.sliding-dock-container.dock-pos-top .sliding-dock-bar {
+  flex-direction: row;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-bottom-left-radius: 14px;
+  border-bottom-right-radius: 14px;
+  border-top: none;
+}
+
+.sliding-dock-container.dock-pos-top .sliding-dock-toggle-handle {
+  width: 78px;
+  height: 22px;
+  border-top: none;
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+  margin-top: -1px;
+}
+
+/* When collapsed at top, pull handle down into view */
+.sliding-dock-container.dock-pos-top.is-collapsed .sliding-dock-toggle-handle {
+  transform: translateY(100%);
+  margin-top: 0;
+}
+
+/* ─── Position: LEFT ───────────────────────────────────────────────────────── */
+.sliding-dock-container.dock-pos-left {
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%) translateX(0);
+  flex-direction: row;
+  align-items: center;
+}
+
+.sliding-dock-container.dock-pos-left.is-collapsed {
+  transform: translateY(-50%) translateX(-100%);
+}
+
+.sliding-dock-container.dock-pos-left .sliding-dock-bar {
+  flex-direction: column;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-top-right-radius: 14px;
+  border-bottom-right-radius: 14px;
+  border-left: none;
+}
+
+.sliding-dock-container.dock-pos-left .sliding-dock-toggle-handle {
+  width: 22px;
+  height: 78px;
+  border-left: none;
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+  margin-left: -1px;
+}
+
+.sliding-dock-container.dock-pos-left.is-collapsed .sliding-dock-toggle-handle {
+  transform: translateX(100%);
+  margin-left: 0;
+}
+
+/* ─── Position: RIGHT ──────────────────────────────────────────────────────── */
+.sliding-dock-container.dock-pos-right {
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%) translateX(0);
+  flex-direction: row-reverse;
+  align-items: center;
+}
+
+.sliding-dock-container.dock-pos-right.is-collapsed {
+  transform: translateY(-50%) translateX(100%);
+}
+
+.sliding-dock-container.dock-pos-right .sliding-dock-bar {
+  flex-direction: column;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-top-left-radius: 14px;
+  border-bottom-left-radius: 14px;
+  border-right: none;
+}
+
+.sliding-dock-container.dock-pos-right .sliding-dock-toggle-handle {
+  width: 22px;
+  height: 78px;
+  border-right: none;
+  border-top-left-radius: 12px;
+  border-bottom-left-radius: 12px;
+  margin-right: -1px;
+}
+
+.sliding-dock-container.dock-pos-right.is-collapsed .sliding-dock-toggle-handle {
+  transform: translateX(-100%);
+  margin-right: 0;
+}
+
+/* ─── Dock Bar Styling ─────────────────────────────────────────────────────── */
+.sliding-dock-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, rgba(22, 28, 42, 0.96) 0%, rgba(14, 18, 28, 0.96) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 16px rgba(56, 189, 248, 0.15);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  pointer-events: auto;
+}
+
+/* ─── Dock Buttons ─────────────────────────────────────────────────────────── */
+.sliding-dock-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  height: 44px;
+  padding: 4px 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  color: #e2e8f0;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  touch-action: manipulation;
+}
+
+.dock-pos-left .sliding-dock-btn,
+.dock-pos-right .sliding-dock-btn {
+  min-width: 52px;
+  width: 52px;
+  height: 46px;
+}
+
+.sliding-dock-btn:hover {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #38bdf8;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(56, 189, 248, 0.2);
+}
+
+.sliding-dock-btn:active {
+  transform: scale(0.96);
+}
+
+.sliding-dock-btn.active {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.28) 0%, rgba(14, 165, 233, 0.38) 100%);
+  border-color: #38bdf8;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+}
+
+.dock-btn-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.dock-btn-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.sliding-dock-divider {
+  width: 1px;
+  height: 28px;
+  background: rgba(255, 255, 255, 0.15);
+  margin: 0 2px;
+}
+
+.dock-pos-left .sliding-dock-divider,
+.dock-pos-right .sliding-dock-divider {
+  width: 32px;
+  height: 1px;
+  margin: 2px 0;
+}
+
+.pos-switcher-btn {
+  background: rgba(99, 102, 241, 0.12);
+  border-color: rgba(99, 102, 241, 0.25);
+  color: #a5b4fc;
+}
+
+.pos-switcher-btn:hover {
+  background: rgba(99, 102, 241, 0.25);
+  border-color: #818cf8;
+  color: #ffffff;
+}
+
+/* ─── Toggle Handle / Arrow Tab ────────────────────────────────────────────── */
+.sliding-dock-toggle-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 24, 38, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #38bdf8;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+  line-height: 1;
+}
+
+.sliding-dock-toggle-handle:hover {
+  background: rgba(2, 132, 199, 0.85);
+  color: #ffffff;
+  border-color: rgba(56, 189, 248, 0.75);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.6);
+}
+
+.sliding-dock-toggle-handle:active {
+  transform: scale(0.94);
+}
+
+.toggle-handle-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.dock-toggle-arrow-svg {
+  display: block;
+  transition: transform 0.15s ease;
+}

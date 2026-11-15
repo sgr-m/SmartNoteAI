@@ -279,20 +279,23 @@ export class DrawingEngine {
           ? this.selectedGroupObject
           : this.committedObjects.find((o) => o.id === this.selectedObjectId);
       if (selectedObj) {
-        const handle = this.hitTestResizeHandle(docPt, selectedObj);
-        if (handle) {
-          this.isResizingObject = true;
-          this.activeResizeHandle = handle;
-          this.resizeStartDocPoint = docPt;
-          this.resizeObjectInitial = JSON.parse(JSON.stringify(selectedObj));
-          if (handle === 'rotate') {
-            this.activeCanvas.style.cursor = 'grabbing';
+        const isObjLocked = selectedObj.locked || (this.layersMap.get(selectedObj.layerId)?.locked ?? false);
+        if (!isObjLocked) {
+          const handle = this.hitTestResizeHandle(docPt, selectedObj);
+          if (handle) {
+            this.isResizingObject = true;
+            this.activeResizeHandle = handle;
+            this.resizeStartDocPoint = docPt;
+            this.resizeObjectInitial = JSON.parse(JSON.stringify(selectedObj));
+            if (handle === 'rotate') {
+              this.activeCanvas.style.cursor = 'grabbing';
+            }
+            this.clearActiveCanvas();
+            this.redrawCommitted(this.committedObjects);
+            this.renderObject(this.activeCtx, selectedObj);
+            this.drawSelectionOutline(this.activeCtx, this.getObjectBoundingBox(selectedObj), selectedObj);
+            return;
           }
-          this.clearActiveCanvas();
-          this.redrawCommitted(this.committedObjects);
-          this.renderObject(this.activeCtx, selectedObj);
-          this.drawSelectionOutline(this.activeCtx, this.getObjectBoundingBox(selectedObj), selectedObj);
-          return;
         }
       }
     }
@@ -2187,6 +2190,9 @@ export class DrawingEngine {
   }
 
   public hitTestResizeHandle(pt: Point, obj: CanvasObject): ResizeHandle | null {
+    if (obj.locked || (this.layersMap.get(obj.layerId)?.locked ?? false)) {
+      return null;
+    }
     const s = this.zoom;
     const hitRadius = 16 / s;
     const hitSq = hitRadius * hitRadius;
@@ -2923,6 +2929,33 @@ export class DrawingEngine {
     const y = (bbox.y + this.panY) * s;
     const w = bbox.width * s;
     const h = bbox.height * s;
+
+    const isLocked = Boolean(obj && (obj.locked || (this.layersMap.get(obj.layerId)?.locked ?? false)));
+    if (isLocked) {
+      // Draw locked selection outline without resize/rotate handles
+      ctx.save();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2 * this.devicePixelRatio;
+      ctx.setLineDash([6 * this.devicePixelRatio, 4 * this.devicePixelRatio]);
+      ctx.strokeRect(x, y, w, h);
+
+      // Draw Lock Badge at Top-Right
+      const pad = 12 * this.devicePixelRatio;
+      const badgeX = x + w + pad;
+      const badgeY = y - pad;
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(badgeX, badgeY, 12 * this.devicePixelRatio, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${Math.round(11 * this.devicePixelRatio)}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🔒', badgeX, badgeY);
+      ctx.restore();
+      return;
+    }
 
     // 1. Dual-tone high-contrast dashed bounding box rectangle visible on any background
     ctx.save();
@@ -4183,8 +4216,8 @@ export class DrawingEngine {
     if (mode.isLatex) {
       const fontSize = text.fontSize || 36;
       const measured = measureLatexSize(text.content, fontSize);
-      const targetW = text.width || Math.round(measured.width + 24);
-      const targetH = text.height || Math.round(measured.height + 16);
+      const targetW = text.width || Math.round(measured.width);
+      const targetH = text.height || Math.round(measured.height);
       const drawTw = targetW * s;
       const drawTh = targetH * s;
 

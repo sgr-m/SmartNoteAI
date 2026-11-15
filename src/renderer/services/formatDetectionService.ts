@@ -67,7 +67,7 @@ export function detectTextFormatMode(
   if (explicitFlags?.isHtml) {
     return { isHtml: true, isLatex: false, isMarkdown: false };
   }
-  if (explicitFlags?.isLatex && (isPureLatexFormula(trimmed) || isLatexSyntax(trimmed))) {
+  if (explicitFlags?.isLatex) {
     return { isHtml: false, isLatex: true, isMarkdown: false };
   }
   if (explicitFlags?.isMarkdown) {

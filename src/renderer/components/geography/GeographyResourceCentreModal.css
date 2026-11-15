@@ -6,7 +6,7 @@
 .geo-modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 3000;
   background: rgba(10, 15, 29, 0.75);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -849,41 +849,56 @@
 .geo-states-grid,
 .geo-rivers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
-  padding: 18px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+  padding: 16px 20px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
+  height: 100%;
+  align-content: flex-start;
+}
+
+.geo-states-grid::-webkit-scrollbar,
+.geo-rivers-grid::-webkit-scrollbar {
+  width: 6px;
+}
+
+.geo-states-grid::-webkit-scrollbar-thumb,
+.geo-rivers-grid::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 3px;
 }
 
 .geo-state-card,
 .geo-river-card {
-  background: var(--geo-bg-card);
-  border: 1px solid var(--geo-border-subtle);
-  border-radius: 12px;
-  padding: 12px;
+  background: var(--geo-bg-card, rgba(15, 23, 42, 0.7));
+  border: 1px solid var(--geo-border-subtle, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  padding: 10px 14px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   transition: all 0.18s ease;
   position: relative;
-  overflow: hidden;
+  min-height: 60px;
+  box-sizing: border-box;
 }
 
 .geo-state-card:hover,
 .geo-river-card:hover {
-  background: var(--geo-bg-card-hover);
-  border-color: var(--geo-accent);
+  background: var(--geo-bg-card-hover, rgba(56, 189, 248, 0.14));
+  border-color: #38bdf8;
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
 }
 
 .geo-state-card.selected,
 .geo-river-card.selected {
-  border-color: var(--geo-accent);
-  background: var(--geo-accent-bg);
-  box-shadow: 0 0 0 2px var(--geo-accent);
+  border-color: #38bdf8;
+  background: rgba(2, 132, 199, 0.25);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5);
 }
 
 .geo-state-thumb {
@@ -908,12 +923,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .geo-state-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
-  color: var(--geo-text-primary);
+  color: var(--geo-text-primary, #f8fafc);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .geo-state-code {
@@ -921,16 +940,68 @@
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
-  background: var(--geo-accent-bg);
-  color: var(--geo-accent);
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  flex-shrink: 0;
 }
 
 .geo-state-meta {
   font-size: 12px;
-  color: var(--geo-text-secondary);
+  color: var(--geo-text-secondary, #94a3b8);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  line-height: 1.4;
+}
+
+.geo-state-capital {
+  font-size: 12px;
+  color: var(--geo-text-secondary, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.geo-state-districts {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─── Inspector Drawer Metadata Grid ───────────────────────────────────────── */
+.geo-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.geo-meta-item {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.geo-meta-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--geo-text-secondary, #94a3b8);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.geo-meta-val {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--geo-text-primary, #ffffff);
+  line-height: 1.3;
 }
 
 .geo-river-card-header {

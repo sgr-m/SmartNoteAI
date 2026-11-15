@@ -333,23 +333,86 @@
 }
 
 /* ─── Canvas Navigation Floating HUD (Section 9) ─── */
-.canvas-nav-hud {
+.canvas-nav-hud-wrapper {
   position: absolute;
-  bottom: 84px;
-  right: 20px;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  background: rgba(18, 22, 34, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  padding: 4px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  bottom: 56px;
+  right: 18px;
   z-index: 50;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.canvas-nav-trigger-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(18, 22, 34, 0.90);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 20px;
+  padding: 5px 12px;
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  transition: all 0.15s ease;
+}
+
+.canvas-nav-trigger-btn:hover {
+  background: rgba(30, 41, 59, 0.96);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+.canvas-nav-trigger-btn:active {
+  transform: scale(0.96);
+}
+
+.zoom-trigger-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.zoom-trigger-level {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: #a5b4fc;
+}
+
+.zoom-trigger-arrow {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-left: 2px;
+}
+
+.canvas-nav-hud {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(18, 22, 34, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 12px;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 16px rgba(56, 189, 248, 0.15);
+  animation: zoomHudPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes zoomHudPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
 .canvas-nav-btn {

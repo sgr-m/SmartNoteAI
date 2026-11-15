@@ -12,7 +12,8 @@
   z-index: 1000;
   width: 420px;
   user-select: none;
-  animation: flyoutSlideUp 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: bottom center;
+  animation: eraserFlyoutPop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .eraser-flyout-body {
@@ -207,4 +208,15 @@
   border-right: 10px solid transparent;
   border-top: 10px solid #ffffff;
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.15));
+}
+
+@keyframes eraserFlyoutPop {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
 }

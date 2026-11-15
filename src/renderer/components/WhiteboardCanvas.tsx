@@ -153,6 +153,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
   const [editingDiagramObj, setEditingDiagramObj] = useState<ImageObject | null>(null);
   const [showAddToResourceModal, setShowAddToResourceModal] = useState(false);
   const [resourceObjectToSave, setResourceObjectToSave] = useState<CanvasObject | null>(null);
+  const [isZoomMenuOpen, setIsZoomMenuOpen] = useState(false);
 
   // Subject Shape Interactive Edit Modals
   const [editingAngleShape, setEditingAngleShape] = useState<ShapeObject | null>(null);
@@ -2087,8 +2088,8 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         type: 'text',
         x: textModalPos.x,
         y: textModalPos.y,
-        width: textData.width || (isLatex ? 300 : 400),
-        height: textData.height || (isLatex ? 60 : 60),
+        width: textData.width || (isLatex ? 120 : 400),
+        height: textData.height || (isLatex ? 36 : 60),
         content: textData.content || '',
         fontFamily: textData.fontFamily || (isLatex ? "KaTeX_Main, 'Cambria Math', 'Times New Roman', serif" : 'Inter, sans-serif'),
         fontSize: textData.fontSize || 36,
@@ -2153,8 +2154,8 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       nextHeight = Math.max(48, measured.height);
     } else if (mode.isLatex) {
       const measured = measureLatexSize(t.content, newSize);
-      nextWidth = Math.max(120, Math.min(1800, Math.round(measured.width + 24)));
-      nextHeight = Math.max(44, Math.round(measured.height + 16));
+      nextWidth = Math.max(30, Math.min(1800, measured.width));
+      nextHeight = Math.max(24, measured.height);
     } else if (mode.isMarkdown) {
       const measured = measureMarkdownSize(
         t.content,
@@ -2411,8 +2412,8 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     };
   };
 
-  // Check if current page has any locked layers (isolated from single object locks)
-  const hasLockedLayers = (currentPage?.layers || []).some((l) => l.locked);
+  // Check if current page has any locked layers (isolated from single object locks and default background)
+  const hasLockedLayers = (currentPage?.layers || []).filter((l) => l.id !== 'background').some((l) => l.locked);
   const isCanvasOrLayerLocked = hasLockedLayers;
   const isSelectedObjectLocked = Boolean(
     selectedObject?.locked ||
@@ -5842,65 +5843,98 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       )}
 
       {/* ─── Canvas Navigation Floating HUD (Section 9) ─── */}
-      <div className="canvas-nav-hud" role="region" aria-label="Canvas Navigation">
-        <button
-          className="canvas-nav-btn"
-          onClick={() => engineRef.current?.zoomOut()}
-          title="Zoom Out"
-          aria-label="Zoom Out"
-        >
-          <span>−</span>
-        </button>
+      <div className="canvas-nav-hud-wrapper" role="region" aria-label="Canvas Navigation">
+        {!isZoomMenuOpen ? (
+          <button
+            type="button"
+            className="canvas-nav-trigger-btn"
+            onClick={() => setIsZoomMenuOpen(true)}
+            title={`Canvas Zoom: ${Math.round(toolState.zoom * 100)}% (Click arrow to expand zoom controls)`}
+            aria-label="Expand Zoom Controls"
+          >
+            <span className="zoom-trigger-icon">🔍</span>
+            <span className="zoom-trigger-level">{Math.round(toolState.zoom * 100)}%</span>
+            <span className="zoom-trigger-arrow">▲</span>
+          </button>
+        ) : (
+          <div className="canvas-nav-hud">
+            <button
+              type="button"
+              className="canvas-nav-btn"
+              onClick={() => engineRef.current?.zoomOut()}
+              title="Zoom Out"
+              aria-label="Zoom Out"
+            >
+              <span>−</span>
+            </button>
 
-        <button
-          className="canvas-nav-btn zoom-level-btn"
-          onClick={() => engineRef.current?.zoomActual()}
-          title="Zoom: Click for Actual Size 100% (1:1)"
-          aria-label="Reset Zoom"
-        >
-          <span>{Math.round(toolState.zoom * 100)}%</span>
-        </button>
+            <button
+              type="button"
+              className="canvas-nav-btn zoom-level-btn"
+              onClick={() => engineRef.current?.zoomActual()}
+              title="Zoom: Click for Actual Size 100% (1:1)"
+              aria-label="Reset Zoom"
+            >
+              <span>{Math.round(toolState.zoom * 100)}%</span>
+            </button>
 
-        <button
-          className="canvas-nav-btn"
-          onClick={() => engineRef.current?.zoomIn()}
-          title="Zoom In"
-          aria-label="Zoom In"
-        >
-          <span>+</span>
-        </button>
+            <button
+              type="button"
+              className="canvas-nav-btn"
+              onClick={() => engineRef.current?.zoomIn()}
+              title="Zoom In"
+              aria-label="Zoom In"
+            >
+              <span>+</span>
+            </button>
 
-        <div className="canvas-nav-divider" />
+            <div className="canvas-nav-divider" />
 
-        <button
-          className="canvas-nav-btn"
-          onClick={() => {
-            const container = containerRef.current;
-            if (container) {
-              const { width, height } = container.getBoundingClientRect();
-              engineRef.current?.fitToPage(width, height, currentPage?.width, currentPage?.height);
-            }
-          }}
-          title="Fit Page to Window"
-          aria-label="Fit Page"
-        >
-          <span>⛶</span>
-        </button>
+            <button
+              type="button"
+              className="canvas-nav-btn"
+              onClick={() => {
+                const container = containerRef.current;
+                if (container) {
+                  const { width, height } = container.getBoundingClientRect();
+                  engineRef.current?.fitToPage(width, height, currentPage?.width, currentPage?.height);
+                }
+              }}
+              title="Fit Page to Window"
+              aria-label="Fit Page"
+            >
+              <span>⛶</span>
+            </button>
 
-        <button
-          className="canvas-nav-btn"
-          onClick={() => {
-            const container = containerRef.current;
-            if (container) {
-              const { width, height } = container.getBoundingClientRect();
-              engineRef.current?.fitToContent(width, height);
-            }
-          }}
-          title="Fit Content to Window"
-          aria-label="Fit Content"
-        >
-          <span>🎯</span>
-        </button>
+            <button
+              type="button"
+              className="canvas-nav-btn"
+              onClick={() => {
+                const container = containerRef.current;
+                if (container) {
+                  const { width, height } = container.getBoundingClientRect();
+                  engineRef.current?.fitToContent(width, height);
+                }
+              }}
+              title="Fit Content to Window"
+              aria-label="Fit Content"
+            >
+              <span>🎯</span>
+            </button>
+
+            <div className="canvas-nav-divider" />
+
+            <button
+              type="button"
+              className="canvas-nav-btn canvas-nav-collapse-btn"
+              onClick={() => setIsZoomMenuOpen(false)}
+              title="Collapse Zoom Controls (▼)"
+              aria-label="Collapse Zoom Controls"
+            >
+              <span>▼</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Canvas Toast Banner for User Feedback */}

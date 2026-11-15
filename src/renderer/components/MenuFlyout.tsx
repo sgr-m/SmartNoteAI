@@ -4,7 +4,7 @@
  * Includes File, Import, Export, Print, Teaching/Presentation Mode, Settings, Help, Exit
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
 import type { PresentationTool } from './PresentationFloatingToolbar';
 import './MenuFlyout.css';
@@ -151,13 +151,40 @@ export function MenuFlyout({
     }
   };
 
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close Start Menu when clicking outside on the canvas/window
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        const target = e.target as HTMLElement;
+        if (target && target.closest?.('.menu-disc-btn')) return;
+        onClose();
+      }
+    };
+    window.addEventListener('mousedown', handleOutsideClick);
+    return () => window.removeEventListener('mousedown', handleOutsideClick);
+  }, [onClose]);
+
   const handleAction = (action: () => void) => {
     action();
     onClose();
   };
 
   return (
-    <div className={`smartboard-menu-flyout ${alignRight ? 'align-right' : ''}`} role="menu">
+    <div
+      ref={menuRef}
+      className={`smartboard-menu-flyout ${alignRight ? 'align-right' : ''}`}
+      role="menu"
+      aria-label="Windows 10 Start Menu"
+    >
+      <div className="win10-start-header">
+        <div className="win10-start-brand">
+          <span className="win10-start-burger">☰</span>
+          <span className="win10-start-title">START</span>
+        </div>
+        <span className="win10-start-appname">SmartNote AI</span>
+      </div>
       <div className="menu-flyout-content">
         {/* Left Column: Main Category Buttons */}
         <div className="menu-left-column">

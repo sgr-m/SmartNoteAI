@@ -37,7 +37,7 @@
   position: absolute;
   top: 0;
   right: 0;
-  bottom: 58px; /* Leave bottom toolbar accessible */
+  bottom: 48px; /* Leave bottom toolbar accessible */
   width: 360px;
   min-width: 260px;
   max-width: 85vw;

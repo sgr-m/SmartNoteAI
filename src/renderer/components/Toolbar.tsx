@@ -403,23 +403,13 @@ export function Toolbar({
     onOpenSlideGridView?.();
   }, [onOpenSlideGridView]);
 
-  // Global keyboard shortcuts
+  // Global keyboard shortcuts (Single-key tool switching removed per user requirement to avoid hijacking typing)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isTypingOrInputFocused(e)) {
         return;
       }
-      if (e.key === 'p' || e.key === 'P') {
-        if (!e.ctrlKey && !e.metaKey) setActiveTool('pen');
-      } else if (e.key === 'e' || e.key === 'E') {
-        if (!e.ctrlKey && !e.metaKey) setActiveTool('eraser');
-      } else if (e.key === 's' || e.key === 'S') {
-        if (!e.ctrlKey && !e.metaKey) setActiveTool('select');
-      } else if (e.key === 'h' || e.key === 'H') {
-        if (!e.ctrlKey && !e.metaKey) setActiveTool('pan');
-      } else if (e.key === 't' || e.key === 'T') {
-        if (!e.ctrlKey && !e.metaKey) setActiveTool('text');
-      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         if (!e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           handlePrevPage();
@@ -436,7 +426,7 @@ export function Toolbar({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setActiveTool, closeAllFlyouts, handlePrevPage, handleNextPage]);
+  }, [closeAllFlyouts, handlePrevPage, handleNextPage]);
 
   // ─── Menu Island (Left / Right Swappable) ──────────────────────────────────
   const renderMenuIsland = (isRightSide: boolean) => {
@@ -518,17 +508,6 @@ export function Toolbar({
         <div className="monitor-icon-graphic">⛶</div>
       </button>,
 
-      /* Presentation Tools: Spotlight */
-      <button
-        key="spotlight-btn"
-        className={`dock-icon-btn ${activePresentationTool === 'spotlight' ? 'active' : ''}`}
-        onClick={() => onActivatePresentationTool?.('spotlight')}
-        title="Spotlight: Focus audience attention on a specific area"
-        aria-label="Spotlight"
-      >
-        <div className="monitor-icon-graphic">🔦</div>
-      </button>,
-
       /* Subject Teaching Platform */
       <button
         key="subject-tools-btn"
@@ -540,125 +519,45 @@ export function Toolbar({
         <div className="tools-icon-graphic">🎓</div>
       </button>,
 
-      /* Code-to-Vector Diagram Studio */
+      /* Page Style & Background */
       <button
-        key="vector-diagram-btn"
+        key="bg-style-btn"
         className="dock-icon-btn"
-        onClick={() => onOpenVectorDiagram?.()}
-        title="Insert Vector Diagram (Mermaid, Function Graphs, 2D Geometry, Logic Circuits, Timing, TikZ)"
-        aria-label="Code-to-Vector Diagram Studio"
+        onClick={() => onOpenBackgroundModal?.()}
+        title="Page Style: Background color, grids, lines & dimensions"
+        aria-label="Background & Dimensions"
       >
-        <div className="tools-icon-graphic">📐</div>
+        <div className="bg-icon-graphic">🎨</div>
       </button>,
 
-      /* Web Browser Dock Button (Replaces AI Presentation Studio) */
+      /* Layers Manager */
       <button
-        key="browser-dock-btn"
-        className={`dock-icon-btn ${isBrowserOpen ? 'active' : ''}`}
-        onClick={() => onToggleBrowser?.()}
-        title="Web Browser (Google, Images & Wikipedia) — Search web & paste images to board (Ctrl+Shift+B)"
-        aria-label="Web Browser"
+        key="layers-btn"
+        className="dock-icon-btn"
+        onClick={() => onOpenLayersModal?.()}
+        title="Page Layers: Reorder, lock, and manage canvas elements"
+        aria-label="Layers Manager"
       >
-        <div className="tools-icon-graphic">🌐</div>
+        <div className="layers-icon-graphic">📑</div>
       </button>,
 
-      /* Desktop Annotation Pen & Overlay */
+      /* Resource Library */
       <button
-        key="annotation-btn"
-        className={`dock-icon-btn ${activePresentationTool === 'annotation' ? 'active' : ''}`}
-        onClick={() => onActivatePresentationTool?.('annotation')}
-        title="Desktop Annotation: Draw directly over any open application"
-        aria-label="Desktop Annotation"
+        key="resource-library-btn"
+        className="dock-icon-btn"
+        onClick={() => onOpenResourceLibrary?.()}
+        title="Resource Library: Visual assets & templates"
+        aria-label="Resource Library"
       >
-        <div className="monitor-icon-graphic">✏️</div>
+        <div className="files-icon-graphic">📂</div>
       </button>,
     ];
-
-    const expandToggleBtn = (
-      <button
-        key="expand-toggle-btn"
-        className="expand-toggle-btn"
-        onClick={handleToggleMenuExpand}
-        title={expandTitle}
-        aria-label={isMenuExpanded ? 'Collapse Tools' : 'Expand Tools'}
-      >
-        {expandIcon}
-      </button>
-    );
-
-    const extraTools = (
-      <div key="extra-tools-group" className="dock-expanded-tools">
-        {/* Timer & Stopwatch */}
-        <button
-          className="dock-icon-btn"
-          onClick={() => onToggleTimer?.()}
-          title="Classroom Timer & Stopwatch"
-          aria-label="Timer"
-        >
-          <div className="monitor-icon-graphic">⏱️</div>
-        </button>
-
-        {/* Screenshot capture */}
-        <button
-          className="dock-icon-btn"
-          onClick={() => onScreenshot?.()}
-          title="Screen Capture: Snip region and insert onto board"
-          aria-label="Screenshot"
-        >
-          <div className="monitor-icon-graphic">📸</div>
-        </button>
-
-        {/* Page Style & Background */}
-        <button
-          className="dock-icon-btn"
-          onClick={() => onOpenBackgroundModal?.()}
-          title="Page Style: Background color, grids, lines & dimensions"
-          aria-label="Background & Dimensions"
-        >
-          <div className="bg-icon-graphic">🎨</div>
-        </button>
-
-        {/* Layers Manager */}
-        <button
-          className="dock-icon-btn"
-          onClick={() => onOpenLayersModal?.()}
-          title="Page Layers: Reorder, lock, and manage canvas elements"
-          aria-label="Layers Manager"
-        >
-          <div className="layers-icon-graphic">📑</div>
-        </button>
-
-        {/* Resource Library */}
-        <button
-          className="dock-icon-btn"
-          onClick={() => onOpenResourceLibrary?.()}
-          title="Resource Library: Visual assets & templates"
-          aria-label="Resource Library"
-        >
-          <div className="files-icon-graphic">📂</div>
-        </button>
-
-        {/* Classroom Activities */}
-        <button
-          className="dock-icon-btn"
-          onClick={() => onOpenActivities?.()}
-          title="Classroom Activities: Student Picker, Timer, Dice"
-          aria-label="Classroom Activities"
-        >
-          <div className="magnifier-icon-graphic">🔍</div>
-        </button>
-      </div>
-    );
 
     return (
       <div className={`dock-left-island ${isRightSide ? 'dock-swapped-right' : ''}`}>
         {!isRightSide && cornerSwapBtn}
-        {isRightSide && isMenuExpanded && extraTools}
-        {isRightSide && expandToggleBtn}
         {isRightSide ? coreTools : menuButton}
         {isRightSide ? menuButton : coreTools}
-        {!isRightSide && expandToggleBtn}
-        {!isRightSide && isMenuExpanded && extraTools}
         {isRightSide && cornerSwapBtn}
       </div>
     );

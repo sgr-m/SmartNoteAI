@@ -24,7 +24,6 @@ export function initializeSubjectModules(): void {
   SubjectRegistry.registerModule(ComputerScienceModule);
   SubjectRegistry.registerModule(DigitalLogicModule);
   SubjectRegistry.registerModule(GeographyModule);
-  SubjectRegistry.registerModule(GeneralTeachingModule);
 }
 
 // Auto-initialize on module load

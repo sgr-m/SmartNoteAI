@@ -208,14 +208,9 @@ export function InlineTextEditor({
       return;
     }
 
-    const detected = detectTextFormatMode(content, {
-      isHtml: isHtmlMode,
-      isLatex: isLatexMode,
-      isMarkdown: isMarkdownMode,
-    });
-    const isLatex = detected.isLatex;
-    const isHtml = detected.isHtml;
-    const isMarkdown = detected.isMarkdown;
+    const isLatex = isLatexMode;
+    const isHtml = isHtmlMode;
+    const isMarkdown = isMarkdownMode;
 
     const normalizedContent = isLatex ? autoFormatLatexFractions(autoFormatMathOperators(content)) : content;
     let estimatedWidth: number;
@@ -227,8 +222,8 @@ export function InlineTextEditor({
       estimatedHeight = measured.height;
     } else if (isLatex) {
       const measured = measureLatexSize(normalizedContent, fontSize);
-      estimatedWidth = Math.round(measured.width + 24);
-      estimatedHeight = Math.round(measured.height + 16);
+      estimatedWidth = measured.width;
+      estimatedHeight = measured.height;
     } else if (isMarkdown) {
       const measured = measureMarkdownSize(normalizedContent, fontSize, fontFamily, maxAvailableWidth);
       estimatedWidth = Math.min(maxAvailableWidth, measured.width);
@@ -409,21 +404,6 @@ export function InlineTextEditor({
             onChange={(e) => {
               const val = e.target.value;
               setContent(val);
-              const detected = detectTextFormatMode(val);
-              if (detected.isHtml) {
-                setIsHtmlMode(true);
-                setIsLatexMode(false);
-                setIsMarkdownMode(false);
-              } else if (detected.isLatex) {
-                setIsLatexMode(true);
-                setIsHtmlMode(false);
-                setIsMarkdownMode(false);
-                setFontSize((prev) => Math.max(28, prev));
-              } else if (detected.isMarkdown) {
-                setIsMarkdownMode(true);
-                setIsLatexMode(false);
-                setIsHtmlMode(false);
-              }
             }}
             onKeyDown={handleKeyDown}
             style={{
