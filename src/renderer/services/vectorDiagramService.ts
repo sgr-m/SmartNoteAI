@@ -198,6 +198,9 @@ export function normalizeMermaidSvg(
     if (!/\bxmlns\s*=/i.test(openTag)) {
       openTag = openTag.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
     }
+    if (!/\bpreserveAspectRatio\s*=/i.test(openTag)) {
+      openTag = openTag.replace(/<svg\b/i, '<svg preserveAspectRatio="xMidYMid meet"');
+    }
 
     if (parsedW > 0 && parsedH > 0) {
       width = parsedW;
@@ -218,6 +221,17 @@ export function normalizeMermaidSvg(
 
   if (customColor) {
     svg = svg.replace(/#3b82f6/gi, customColor).replace(/#60a5fa/gi, customColor);
+    const colorStyle = `<style>
+      .node rect, .node circle, .node ellipse, .node polygon, .node path, .basic.label-container { stroke: ${customColor} !important; }
+      .edgePath .path, .flowchart-link, path.flowchart-link, .edge-thickness-normal { stroke: ${customColor} !important; }
+      marker path, marker polygon, .arrowheadPath { fill: ${customColor} !important; stroke: ${customColor} !important; }
+      .cluster rect { stroke: ${customColor} !important; }
+    </style>`;
+    if (svg.includes('</svg>')) {
+      svg = svg.replace('</svg>', `${colorStyle}</svg>`);
+    } else {
+      svg += colorStyle;
+    }
   }
 
   // Final XML integrity verification / repair so <img> never fails with XML parsererror when placed on canvas
@@ -625,7 +639,7 @@ export function renderMathGraphSvg(spec: GraphSpec, customColor?: string): strin
   const primaryColor = customColor || '#38bdf8';
   const colors = [primaryColor, '#f43f5e', '#10b981', '#fbbf24', '#a855f7'];
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
     <style>
       .bg { fill: none; }
       .grid { stroke: rgba(255, 255, 255, 0.1); stroke-width: 1; }
@@ -798,7 +812,7 @@ export function renderGeometrySvg(spec: GeometrySpec, customColor?: string): str
   const toScreenX = (px: number) => cx + (px - midX) * autoScale;
   const toScreenY = (py: number) => cy - (py - midY) * autoScale;
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
     <style>
       .geo-label { font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; fill: #f8fafc; }
       .geo-title { font-family: Inter, sans-serif; font-size: 16px; font-weight: 700; fill: ${primaryColor}; text-anchor: middle; }
@@ -898,7 +912,7 @@ export function renderCircuitSvg(spec: CircuitSpec, customColor?: string): strin
   const h = spec.height || 380;
   const primaryColor = customColor || '#38bdf8';
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
     <style>
       .gate-body { fill: rgba(255, 255, 255, 0.08); stroke: ${primaryColor}; stroke-width: 2.5; }
       .wire { stroke: ${primaryColor}; stroke-width: 2; stroke-linecap: round; }
@@ -984,7 +998,7 @@ export function renderTimingSvg(spec: TimingSpec, customColor?: string): string 
   const startX = 100;
   const primaryColor = customColor || '#10b981';
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
     <style>
       .sig-name { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; fill: ${customColor || '#38bdf8'}; text-anchor: end; }
       .wave-line { stroke: ${primaryColor}; stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -1057,7 +1071,7 @@ export function renderChartSvg(spec: ChartSpec, customColor?: string): string {
   const values = Array.isArray(spec.values) && spec.values.length > 0 ? spec.values : [25, 45, 30, 60];
   const palette = customColor ? [customColor, '#10b981', '#f59e0b', '#f43f5e', '#a855f7'] : ['#38bdf8', '#10b981', '#fbbf24', '#f43f5e', '#a855f7'];
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
     <style>
       .chart-title { font-family: Inter, sans-serif; font-size: 16px; font-weight: 700; fill: #f8fafc; text-anchor: middle; }
       .chart-label { font-family: Inter, sans-serif; font-size: 12px; fill: #cbd5e1; }
@@ -1241,7 +1255,7 @@ export function renderTikzSvg(code: string, customColor?: string): string {
     }
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
 }
 
 /**
@@ -1305,11 +1319,11 @@ function renderFallbackFlowchartSvg(rawCode: string, customColor?: string): stri
     pos.set(id, { x, y });
   });
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
     <style>
       .fb-box { fill: rgba(30, 41, 59, 0.85); stroke: ${accent}; stroke-width: 2; }
       .fb-txt { font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; fill: #f8fafc; text-anchor: middle; }
-      .fb-edge { stroke: #93c5fd; stroke-width: 2; fill: none; }
+      .fb-edge { stroke: ${accent}; stroke-width: 2; fill: none; }
       .fb-elbl { font-family: Inter, sans-serif; font-size: 11px; fill: #bae6fd; text-anchor: middle; }
     </style>`;
 
@@ -1323,7 +1337,7 @@ function renderFallbackFlowchartSvg(rawCode: string, customColor?: string): stri
     const y2 = isHorizontal ? pB.y + boxH / 2 : pB.y;
     svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="fb-edge" />`;
     const ang = Math.atan2(y2 - y1, x2 - x1);
-    svg += `<polygon points="${x2},${y2} ${(x2 - 10 * Math.cos(ang - 0.45)).toFixed(1)},${(y2 - 10 * Math.sin(ang - 0.45)).toFixed(1)} ${(x2 - 10 * Math.cos(ang + 0.45)).toFixed(1)},${(y2 - 10 * Math.sin(ang + 0.45)).toFixed(1)}" fill="#93c5fd" />`;
+    svg += `<polygon points="${x2},${y2} ${(x2 - 10 * Math.cos(ang - 0.45)).toFixed(1)},${(y2 - 10 * Math.sin(ang - 0.45)).toFixed(1)} ${(x2 - 10 * Math.cos(ang + 0.45)).toFixed(1)},${(y2 - 10 * Math.sin(ang + 0.45)).toFixed(1)}" fill="${accent}" />`;
     if (eLbl) {
       svg += `<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 8}" class="fb-elbl">${escapeXml(eLbl.slice(0, 22))}</text>`;
     }

@@ -5,7 +5,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { dialog, shell } from 'electron';
+import { dialog, shell, BrowserWindow } from 'electron';
 import { SettingsService } from './SettingsService';
 
 export interface SaveDialogOptions {
@@ -84,25 +84,61 @@ export class FileService {
     return entries.map(e => e.name);
   }
 
-  async showOpenDialog(options: OpenDialogOptions): Promise<string[] | null> {
-    const result = await dialog.showOpenDialog({
-      title: options.title,
-      defaultPath: options.defaultPath,
-      filters: options.filters,
-      properties: options.multiSelections
-        ? ['openFile', 'multiSelections']
-        : ['openFile'],
-    });
-    return result.canceled ? null : result.filePaths;
+  async showOpenDialog(options: OpenDialogOptions, parentWin?: BrowserWindow | null): Promise<string[] | null> {
+    const targetWin = parentWin && !parentWin.isDestroyed() ? parentWin : null;
+    const wasAlwaysOnTop = targetWin?.isAlwaysOnTop() ?? false;
+    if (targetWin && wasAlwaysOnTop) {
+      targetWin.setAlwaysOnTop(false);
+    }
+    try {
+      const dialogOpts: Electron.OpenDialogOptions = {
+        title: options.title,
+        defaultPath: options.defaultPath,
+        filters: options.filters,
+        properties: options.multiSelections
+          ? ['openFile', 'multiSelections']
+          : ['openFile'],
+      };
+      const result = targetWin
+        ? await dialog.showOpenDialog(targetWin, dialogOpts)
+        : await dialog.showOpenDialog(dialogOpts);
+      return result.canceled ? null : result.filePaths;
+    } finally {
+      if (targetWin && !targetWin.isDestroyed() && wasAlwaysOnTop) {
+        if (targetWin.isFullScreen()) {
+          targetWin.setAlwaysOnTop(true, 'screen-saver');
+        } else {
+          targetWin.setAlwaysOnTop(true);
+        }
+      }
+    }
   }
 
-  async showSaveDialog(options: SaveDialogOptions): Promise<string | null> {
-    const result = await dialog.showSaveDialog({
-      title: options.title,
-      defaultPath: options.defaultPath,
-      filters: options.filters,
-    });
-    return result.canceled ? null : result.filePath ?? null;
+  async showSaveDialog(options: SaveDialogOptions, parentWin?: BrowserWindow | null): Promise<string | null> {
+    const targetWin = parentWin && !parentWin.isDestroyed() ? parentWin : null;
+    const wasAlwaysOnTop = targetWin?.isAlwaysOnTop() ?? false;
+    if (targetWin && wasAlwaysOnTop) {
+      targetWin.setAlwaysOnTop(false);
+    }
+    try {
+      const dialogOpts: Electron.SaveDialogOptions = {
+        title: options.title,
+        defaultPath: options.defaultPath,
+        filters: options.filters,
+      };
+      const result = targetWin
+        ? await dialog.showSaveDialog(targetWin, dialogOpts)
+        : await dialog.showSaveDialog(dialogOpts);
+      return result.canceled ? null : result.filePath ?? null;
+    } finally {
+      if (targetWin && !targetWin.isDestroyed() && wasAlwaysOnTop) {
+        if (targetWin.isFullScreen()) {
+          targetWin.setAlwaysOnTop(true, 'screen-saver');
+        } else {
+          targetWin.setAlwaysOnTop(true);
+        }
+      }
+    }
   }
 
   openInExplorer(dirPath: string): void {

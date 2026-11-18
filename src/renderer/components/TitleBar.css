@@ -64,6 +64,43 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   -webkit-app-region: drag;
+  padding: 2px 8px;
+  border-radius: 4px;
+  transition: all var(--transition-fast);
+}
+
+.titlebar-doc-title.clickable {
+  -webkit-app-region: no-drag;
+  cursor: pointer;
+  user-select: none;
+}
+
+.titlebar-doc-title.clickable:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.15);
+}
+
+.titlebar-refresh-icon {
+  font-size: 11px;
+  color: #38bdf8;
+  opacity: 0.75;
+  transition: transform 0.3s ease, opacity 0.2s ease;
+}
+
+.titlebar-doc-title.clickable:hover .titlebar-refresh-icon {
+  opacity: 1;
+  transform: scale(1.15) rotate(15deg);
+}
+
+.titlebar-refresh-icon.spinning {
+  animation: title-spin 1s linear infinite;
+  color: #f59e0b;
+}
+
+@keyframes title-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .titlebar-dirty-dot {

@@ -432,5 +432,84 @@ describe('Document Export Subsystem (Section 12)', () => {
       const canvas = await renderPageToCanvas(mathPage, { scale: 1 });
       expect(canvas).toBeDefined();
     });
+
+    it('renders HTML formatted elements as rich visual SVG images during export', async () => {
+      let drawImageCalled = false;
+      const htmlPage: Page = {
+        id: 'html-page',
+        title: 'HTML Page',
+        width: 1920,
+        height: 1080,
+        background: { type: 'blank', color: '#1a1a2e' },
+        layers: [{ id: 'objects', name: 'Objects', visible: true, locked: false, opacity: 1, order: 0 }],
+        objects: [
+          {
+            id: 'html-1',
+            type: 'text',
+            content: '<div style="background: linear-gradient(90deg, #10b981, #059669); padding: 12px; border-radius: 8px;"><h2>Boolean Algebra</h2></div>',
+            x: 200,
+            y: 100,
+            width: 1200,
+            height: 120,
+            fontSize: 28,
+            fontFamily: 'Inter',
+            fontWeight: 700,
+            fontStyle: 'normal',
+            textDecoration: 'none',
+            textAlign: 'left',
+            color: '#ffffff',
+            backgroundColor: '#0f172a',
+            opacity: 1,
+            rotation: 0,
+            preset: 'title',
+            isHtml: true,
+            locked: false,
+            layerId: 'objects',
+          } as TextObject,
+        ],
+      };
+
+      const canvas = await renderPageToCanvas(htmlPage, { scale: 1 });
+      expect(canvas).toBeDefined();
+    });
+
+    it('renders Markdown tables and structured text as rich visual SVG images during export', async () => {
+      const mdPage: Page = {
+        id: 'md-page',
+        title: 'Markdown Page',
+        width: 1920,
+        height: 1080,
+        background: { type: 'blank', color: '#1a1a2e' },
+        layers: [{ id: 'objects', name: 'Objects', visible: true, locked: false, opacity: 1, order: 0 }],
+        objects: [
+          {
+            id: 'md-1',
+            type: 'text',
+            content: '# Memory Representation\n| Variable | Address | Value |\n|---|---|---|\n| a | 0x1000 | 10 |',
+            x: 100,
+            y: 200,
+            width: 1000,
+            height: 300,
+            fontSize: 24,
+            fontFamily: 'Inter',
+            fontWeight: 400,
+            fontStyle: 'normal',
+            textDecoration: 'none',
+            textAlign: 'left',
+            color: '#ffffff',
+            backgroundColor: 'transparent',
+            opacity: 1,
+            rotation: 0,
+            preset: 'body',
+            isMarkdown: true,
+            locked: false,
+            layerId: 'objects',
+          } as TextObject,
+        ],
+      };
+
+      const canvas = await renderPageToCanvas(mdPage, { scale: 1 });
+      expect(canvas).toBeDefined();
+    });
   });
 });

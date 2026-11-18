@@ -151,10 +151,107 @@ export function InlineTextEditor({
   const [isHtmlMode, setIsHtmlMode] = useState<boolean>(initialMode.isHtml);
   const [isMarkdownMode, setIsMarkdownMode] = useState<boolean>(initialMode.isMarkdown);
 
+  const [sidebarPos, setSidebarPos] = useState<{ x: number; y: number }>(() => {
+    try {
+      const saved = localStorage.getItem('smartboard_typography_pos');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+          return {
+            x: Math.max(10, Math.min(window.innerWidth - 340, parsed.x)),
+            y: Math.max(10, Math.min(window.innerHeight - 120, parsed.y)),
+          };
+        }
+      }
+    } catch {}
+    return { x: Math.max(20, (typeof window !== 'undefined' ? window.innerWidth : 1920) - 350), y: 74 };
+  });
+
+  const [isDetached, setIsDetached] = useState(false);
+  const [displays, setDisplays] = useState<Array<{ id: number; bounds: any; isPrimary: boolean }>>([]);
+  const channelRef = useRef<BroadcastChannel | null>(null);
+
+  const isDraggingSidebarRef = useRef(false);
+  const sidebarDragStartRef = useRef({ pointerX: 0, pointerY: 0, startX: 0, startY: 0 });
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editorBoxRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const colorPickerInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.electronAPI?.invoke) {
+      window.electronAPI.invoke('screen:getAllDisplays')
+        .then((d: any) => {
+          if (Array.isArray(d)) setDisplays(d);
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const handleSidebarHeaderPointerDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button, select, input, label')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    isDraggingSidebarRef.current = true;
+    sidebarDragStartRef.current = {
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      startX: sidebarPos.x,
+      startY: sidebarPos.y,
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!isDraggingSidebarRef.current) return;
+      const dx = ev.clientX - sidebarDragStartRef.current.pointerX;
+      const dy = ev.clientY - sidebarDragStartRef.current.pointerY;
+      const nx = Math.max(0, Math.min(window.innerWidth - 100, sidebarDragStartRef.current.startX + dx));
+      const ny = Math.max(0, Math.min(window.innerHeight - 100, sidebarDragStartRef.current.startY + dy));
+      setSidebarPos({ x: nx, y: ny });
+    };
+
+    const onPointerUp = () => {
+      if (!isDraggingSidebarRef.current) return;
+      isDraggingSidebarRef.current = false;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      setSidebarPos((cur) => {
+        try {
+          localStorage.setItem('smartboard_typography_pos', JSON.stringify(cur));
+        } catch {}
+        return cur;
+      });
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
+  const handleDetachToWindow = async (targetDisplayId?: number) => {
+    if (typeof window !== 'undefined' && window.electronAPI?.invoke) {
+      try {
+        await window.electronAPI.invoke('typography:openWindow', { targetDisplayId });
+        setIsDetached(true);
+      } catch (err) {
+        console.error('Failed to open detached typography window:', err);
+      }
+    }
+  };
+
+  const handleReDock = async () => {
+    if (typeof window !== 'undefined' && window.electronAPI?.invoke) {
+      await window.electronAPI.invoke('typography:closeWindow').catch(() => {});
+    }
+    setIsDetached(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && window.electronAPI?.invoke) {
+        window.electronAPI.invoke('typography:closeWindow').catch(() => {});
+      }
+    };
+  }, []);
 
   const availableFonts = useMemo(() => getAvailableFonts(), []);
 
@@ -258,6 +355,9 @@ export function InlineTextEditor({
       isHtml,
       isMarkdown,
     });
+    if (typeof window !== 'undefined' && window.electronAPI?.invoke) {
+      window.electronAPI.invoke('typography:closeWindow').catch(() => {});
+    }
     onClose();
   }, [
     content,
@@ -353,6 +453,91 @@ export function InlineTextEditor({
     }
     textareaRef.current?.focus();
   };
+
+  // BroadcastChannel sync between whiteboard InlineTextEditor and Detached Typography Window
+  useEffect(() => {
+    try {
+      const ch = new BroadcastChannel('smartboard_typography_sync');
+      channelRef.current = ch;
+
+      ch.onmessage = (ev) => {
+        const d = ev.data;
+        if (!d) return;
+        if (d.type === 'REQUEST_STATE') {
+          ch.postMessage({
+            type: 'STATE_SYNC',
+            fontSize,
+            fontFamily,
+            fontWeight,
+            fontStyle,
+            textDecoration,
+            textAlign,
+            color,
+            lineHeight,
+            isMarkdownMode,
+            isLatexMode,
+            isHtmlMode,
+            activePreset,
+          });
+        } else if (d.type === 'SET_FONT_SIZE') {
+          setFontSize(d.value);
+        } else if (d.type === 'SET_FONT_FAMILY') {
+          setFontFamily(d.value);
+        } else if (d.type === 'SET_FONT_WEIGHT') {
+          setFontWeight(d.value);
+        } else if (d.type === 'SET_FONT_STYLE') {
+          setFontStyle(d.value);
+        } else if (d.type === 'SET_TEXT_DECORATION') {
+          setTextDecoration(d.value);
+        } else if (d.type === 'SET_TEXT_ALIGN') {
+          setTextAlign(d.value);
+        } else if (d.type === 'SET_COLOR') {
+          setColor(d.value);
+        } else if (d.type === 'SET_LINE_HEIGHT') {
+          setLineHeight(d.value);
+        } else if (d.type === 'SET_PRESET') {
+          applyPreset(d.preset);
+        } else if (d.type === 'TOGGLE_MODE') {
+          if (d.mode === 'latex') {
+            setIsLatexMode(d.value);
+            if (d.value) { setIsMarkdownMode(false); setIsHtmlMode(false); }
+          } else if (d.mode === 'markdown') {
+            setIsMarkdownMode(d.value);
+            if (d.value) { setIsLatexMode(false); setIsHtmlMode(false); }
+          } else if (d.mode === 'html') {
+            setIsHtmlMode(d.value);
+            if (d.value) { setIsLatexMode(false); setIsMarkdownMode(false); }
+          }
+        } else if (d.type === 'INSERT_SNIPPET') {
+          insertSnippet(d.snippet);
+        } else if (d.type === 'COMMIT') {
+          handleCommit();
+        }
+      };
+
+      return () => {
+        ch.close();
+      };
+    } catch {}
+  }, [fontSize, fontFamily, fontWeight, fontStyle, textDecoration, textAlign, color, lineHeight, isMarkdownMode, isLatexMode, isHtmlMode, activePreset, handleCommit]);
+
+  useEffect(() => {
+    channelRef.current?.postMessage({
+      type: 'STATE_SYNC',
+      fontSize,
+      fontFamily,
+      fontWeight,
+      fontStyle,
+      textDecoration,
+      textAlign,
+      color,
+      lineHeight,
+      isMarkdownMode,
+      isLatexMode,
+      isHtmlMode,
+      activePreset,
+    });
+  }, [fontSize, fontFamily, fontWeight, fontStyle, textDecoration, textAlign, color, lineHeight, isMarkdownMode, isLatexMode, isHtmlMode, activePreset]);
 
   // Group fonts by category
   const fontGroups = useMemo(() => {
@@ -530,26 +715,110 @@ export function InlineTextEditor({
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
+        style={{
+          left: `${sidebarPos.x}px`,
+          top: `${sidebarPos.y}px`,
+          right: 'auto',
+          cursor: 'default',
+        }}
       >
-        <div className="typo-sidebar-header">
-          <div className="typo-sidebar-title">
+        <div
+          className="typo-sidebar-header"
+          onPointerDown={handleSidebarHeaderPointerDown}
+          style={{ cursor: 'grab', userSelect: 'none' }}
+          title="Drag to move panel anywhere on screen (multi-monitor capable)"
+        >
+          <div className="typo-sidebar-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ cursor: 'grab', opacity: 0.6, fontSize: '13px', letterSpacing: '-1px' }}>⋮⋮</span>
             <span className="typo-icon">Aa</span>
             <span>Typography & Math</span>
           </div>
-          <button
-            type="button"
-            className="typo-done-btn"
-            onPointerDown={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleCommit();
-            }}
-            title="Finish & Commit (Esc)"
-          >
-            ✓ Done
-          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {displays.length > 1 ? (
+              <div style={{ display: 'flex', gap: '4px' }}>
+                {displays.map((disp, idx) => (
+                  <button
+                    key={disp.id}
+                    type="button"
+                    onClick={() => handleDetachToWindow(disp.id)}
+                    title={`Move panel to Monitor ${idx + 1}`}
+                    style={{
+                      padding: '3px 6px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      borderRadius: '4px',
+                      background: 'rgba(56, 189, 248, 0.2)',
+                      border: '1px solid rgba(56, 189, 248, 0.4)',
+                      color: '#38bdf8',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🖥️ {idx + 1}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleDetachToWindow()}
+                title="Pop out into separate movable window (supports multiple monitors)"
+                style={{
+                  padding: '3px 7px',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  borderRadius: '4px',
+                  background: 'rgba(255, 255, 255, 0.1)',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  color: '#94a3b8',
+                  cursor: 'pointer',
+                }}
+              >
+                ⧉ Pop out
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="typo-done-btn"
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleCommit();
+              }}
+              title="Finish & Commit (Esc)"
+            >
+              ✓ Done
+            </button>
+          </div>
         </div>
+
+        {isDetached ? (
+          <div style={{ padding: '16px 8px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>
+            <div style={{ marginBottom: '8px', fontSize: '20px' }}>🖥️</div>
+            <div style={{ fontWeight: 600, color: '#f8fafc', marginBottom: '4px' }}>Inspector Detached</div>
+            <div>Active on floating window / external monitor.</div>
+            <button
+              type="button"
+              onClick={handleReDock}
+              style={{
+                marginTop: '12px',
+                padding: '6px 14px',
+                background: 'rgba(56, 189, 248, 0.2)',
+                border: '1px solid #38bdf8',
+                borderRadius: '6px',
+                color: '#38bdf8',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              ↩ Dock back to Whiteboard
+            </button>
+          </div>
+        ) : (
+          <>
 
         {/* 1. Mode Toggles Row: LaTeX Mode, Markdown Mode & HTML Mode */}
         <div className="typo-section">
@@ -891,6 +1160,8 @@ export function InlineTextEditor({
             </div>
           </div>
         </div>
+        </>
+        )}
       </div>
     </>
   );

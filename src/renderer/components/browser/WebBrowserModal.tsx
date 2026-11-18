@@ -36,6 +36,37 @@ interface WebviewTabPaneProps {
   registerWebview: (tabId: string, node: any | null) => void;
 }
 
+export function safeLoadURL(webview: any, url: string): void {
+  if (!webview || !url) return;
+  try {
+    if (typeof webview.getWebContentsId === 'function') {
+      try {
+        const id = webview.getWebContentsId();
+        if (id > 0) {
+          webview.loadURL(url);
+          return;
+        }
+      } catch {
+        // Not ready yet, fall through to dom-ready listener
+      }
+    }
+
+    const onReady = () => {
+      try {
+        webview.loadURL(url);
+      } catch (err) {
+        console.warn('Delayed loadURL failed:', err);
+      }
+      try {
+        webview.removeEventListener('dom-ready', onReady);
+      } catch {}
+    };
+    webview.addEventListener('dom-ready', onReady);
+  } catch (err) {
+    console.warn('safeLoadURL caught error:', err);
+  }
+}
+
 function WebviewTabPane({
   tab,
   isActive,
@@ -151,7 +182,7 @@ export function WebBrowserModal({
   onClearInitialUrl,
 }: WebBrowserModalProps): React.ReactElement | null {
   const [tabs, setTabs] = useState<BrowserTab[]>(() => [
-    createBrowserTab(uuidv4(), undefined, SEARCH_ENGINES[0]),
+    createBrowserTab(uuidv4(), initialUrl?.trim() || undefined, SEARCH_ENGINES[0]),
   ]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
   const [isMaximized, setIsMaximized] = useState<boolean>(false);
@@ -243,16 +274,18 @@ export function WebBrowserModal({
   useEffect(() => {
     if (!isOpen || !initialUrl || !initialUrl.trim()) return;
     const targetUrl = initialUrl.trim();
-    const existingHomeTab = tabs.length === 1 && tabs[0].url === SEARCH_ENGINES[0].homeUrl ? tabs[0] : null;
+    const existingHomeTab = tabs.length === 1 && (tabs[0].url === SEARCH_ENGINES[0].homeUrl || tabs[0].url === targetUrl) ? tabs[0] : null;
     if (existingHomeTab) {
-      updateTab(existingHomeTab.id, {
-        url: targetUrl,
-        urlInput: targetUrl,
-        title: deriveTabTitleFromUrl(targetUrl, ''),
-      });
-      const wv = webviewMapRef.current.get(existingHomeTab.id);
-      if (wv && typeof wv.loadURL === 'function') {
-        wv.loadURL(targetUrl);
+      if (existingHomeTab.url !== targetUrl) {
+        updateTab(existingHomeTab.id, {
+          url: targetUrl,
+          urlInput: targetUrl,
+          title: deriveTabTitleFromUrl(targetUrl, ''),
+        });
+        const wv = webviewMapRef.current.get(existingHomeTab.id);
+        if (wv) {
+          safeLoadURL(wv, targetUrl);
+        }
       }
     } else {
       openUrlInNewTab(targetUrl);
@@ -301,8 +334,8 @@ export function WebBrowserModal({
       });
 
       const webview = webviewMapRef.current.get(activeTab.id);
-      if (webview && typeof webview.loadURL === 'function') {
-        webview.loadURL(finalUrl);
+      if (webview) {
+        safeLoadURL(webview, finalUrl);
       }
     },
     [activeTab, activeEngine, updateTab]
@@ -319,18 +352,22 @@ export function WebBrowserModal({
 
   const handleGoBack = () => {
     if (!activeTab) return;
-    const webview = webviewMapRef.current.get(activeTab.id);
-    if (webview && webview.canGoBack?.()) {
-      webview.goBack();
-    }
+    try {
+      const webview = webviewMapRef.current.get(activeTab.id);
+      if (webview && webview.canGoBack?.()) {
+        webview.goBack();
+      }
+    } catch {}
   };
 
   const handleGoForward = () => {
     if (!activeTab) return;
-    const webview = webviewMapRef.current.get(activeTab.id);
-    if (webview && webview.canGoForward?.()) {
-      webview.goForward();
-    }
+    try {
+      const webview = webviewMapRef.current.get(activeTab.id);
+      if (webview && webview.canGoForward?.()) {
+        webview.goForward();
+      }
+    } catch {}
   };
 
   const handleReload = () => {

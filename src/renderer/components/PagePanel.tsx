@@ -6,6 +6,10 @@
 import React, { useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { Page, StrokeObject, ShapeObject, TextObject, ImageObject, TransitionType } from '../../shared/types';
+import { detectTextFormatMode } from '../services/formatDetectionService';
+import { markdownToHtml } from '../services/markdownRenderService';
+import { renderLatexHtml } from '../services/latexService';
+import { sanitizeHtmlForSvg } from '../services/htmlRenderService';
 import './PagePanel.css';
 
 export function renderPageThumbnailSvg(page: Page): React.ReactElement {
@@ -101,31 +105,103 @@ export function renderPageThumbnailSvg(page: Page): React.ReactElement {
         }
         if (obj.type === 'text') {
           const t = obj as TextObject;
+          const mode = detectTextFormatMode(t.content || '', {
+            isHtml: t.isHtml,
+            isLatex: t.isLatex,
+            isMarkdown: t.isMarkdown,
+          });
+
+          const targetW = t.width || Math.max(800, w - t.x - 40);
+          const targetH = t.height || Math.max(120, h - t.y - 40);
+          const hasBg = Boolean(t.backgroundColor && t.backgroundColor !== 'transparent');
+
+          if (mode.isHtml || mode.isMarkdown || mode.isLatex) {
+            let renderedHtml = '';
+            if (mode.isHtml) {
+              renderedHtml = sanitizeHtmlForSvg(t.content || '');
+            } else if (mode.isMarkdown) {
+              renderedHtml = markdownToHtml(t.content || '');
+            } else if (mode.isLatex) {
+              const res = renderLatexHtml(t.content || '', true);
+              renderedHtml = res.html || t.content;
+            }
+
+            return (
+              <g key={t.id}>
+                {hasBg && (
+                  <rect
+                    x={t.x}
+                    y={t.y}
+                    width={targetW}
+                    height={targetH}
+                    fill={t.backgroundColor}
+                    rx={t.borderRadius || 6}
+                  />
+                )}
+                <foreignObject
+                  x={t.x}
+                  y={t.y}
+                  width={targetW}
+                  height={targetH}
+                  style={{ overflow: 'hidden', pointerEvents: 'none' }}
+                >
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      overflow: 'hidden',
+                      color: t.color || '#ffffff',
+                      fontFamily: t.fontFamily || 'Inter, -apple-system, sans-serif',
+                      fontSize: `${t.fontSize || 22}px`,
+                      textAlign: t.textAlign || 'left',
+                      boxSizing: 'border-box',
+                      padding: '0.5%',
+                      lineHeight: t.lineHeight || 1.35,
+                      wordBreak: 'break-word',
+                    }}
+                    dangerouslySetInnerHTML={{ __html: renderedHtml }}
+                  />
+                </foreignObject>
+              </g>
+            );
+          }
+
           const fontSize = t.fontSize || 22;
           const isCenter = t.textAlign === 'center';
           const isRight = t.textAlign === 'right';
           const startX = isCenter ? t.x + (t.width || 200) / 2 : isRight ? t.x + (t.width || 200) : t.x;
           const anchor = isCenter ? 'middle' : isRight ? 'end' : 'start';
           const rawLines = (t.content || '').split('\n');
-          const lines = rawLines.slice(0, 6);
+          const lines = rawLines.slice(0, 8);
           const lineHeight = fontSize * 1.35;
           return (
-            <text
-              key={t.id}
-              x={startX}
-              y={t.y + fontSize * 0.9}
-              fill={t.color || '#ffffff'}
-              fontSize={fontSize}
-              fontFamily={t.fontFamily || 'Inter, sans-serif'}
-              fontWeight={t.fontWeight || 400}
-              textAnchor={anchor}
-            >
-              {lines.map((l, i) => (
-                <tspan key={i} x={startX} dy={i === 0 ? 0 : lineHeight}>
-                  {l.length > 65 ? `${l.slice(0, 62)}…` : l}
-                </tspan>
-              ))}
-            </text>
+            <g key={t.id}>
+              {hasBg && (
+                <rect
+                  x={t.x}
+                  y={t.y}
+                  width={targetW}
+                  height={targetH}
+                  fill={t.backgroundColor}
+                  rx={t.borderRadius || 6}
+                />
+              )}
+              <text
+                x={startX}
+                y={t.y + fontSize * 0.9}
+                fill={t.color || '#ffffff'}
+                fontSize={fontSize}
+                fontFamily={t.fontFamily || 'Inter, sans-serif'}
+                fontWeight={t.fontWeight || 400}
+                textAnchor={anchor}
+              >
+                {lines.map((l, i) => (
+                  <tspan key={i} x={startX} dy={i === 0 ? 0 : lineHeight}>
+                    {l.length > 70 ? `${l.slice(0, 67)}…` : l}
+                  </tspan>
+                ))}
+              </text>
+            </g>
           );
         }
         if (obj.type === 'image') {

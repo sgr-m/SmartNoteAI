@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { AppProvider } from './context/AppContext';
 import { Shell } from './components/Shell';
 import { DesktopModeView } from './components/DesktopModeView';
+import { StandaloneTypographyWindow } from './components/StandaloneTypographyWindow';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -132,6 +133,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 }
 
 export default function App(): React.ReactElement {
+  const isTypographyWindow =
+    typeof window !== 'undefined' &&
+    (new URLSearchParams(window.location.search).get('window') === 'typography' ||
+      window.location.hash.includes('window=typography'));
+
   const isOverlayMode =
     typeof window !== 'undefined' &&
     (new URLSearchParams(window.location.search).get('overlay') === 'desktop' ||
@@ -155,6 +161,10 @@ export default function App(): React.ReactElement {
       }
     }
   }, [isOverlayMode]);
+
+  if (isTypographyWindow) {
+    return <StandaloneTypographyWindow />;
+  }
 
   return (
     <ErrorBoundary>

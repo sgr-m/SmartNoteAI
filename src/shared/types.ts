@@ -163,6 +163,7 @@ export interface TextObject {
   isHtml?: boolean;
   isMarkdown?: boolean;
   lineHeight?: number;
+  borderRadius?: number;
 }
 
 // ─── Image ────────────────────────────────────────────────────────────────────

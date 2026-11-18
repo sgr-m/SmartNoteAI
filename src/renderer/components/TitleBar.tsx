@@ -8,9 +8,16 @@ import './TitleBar.css';
 interface TitleBarProps {
   title: string;
   isDirty: boolean;
+  onRefreshTitle?: () => void;
+  isRefreshingTitle?: boolean;
 }
 
-export function TitleBar({ title, isDirty }: TitleBarProps): React.ReactElement {
+export function TitleBar({
+  title,
+  isDirty,
+  onRefreshTitle,
+  isRefreshingTitle,
+}: TitleBarProps): React.ReactElement {
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
@@ -33,8 +40,28 @@ export function TitleBar({ title, isDirty }: TitleBarProps): React.ReactElement 
           <img src="./assets/icons/icon.png" alt="SmartNoteAI" className="titlebar-logo-img" />
           <span className="titlebar-app-name">SmartNoteAI</span>
         </div>
-        <div className="titlebar-doc-title">
-          <span>{title}</span>
+        <div
+          className={`titlebar-doc-title ${onRefreshTitle ? 'clickable' : ''}`}
+          onClick={onRefreshTitle}
+          title={onRefreshTitle ? 'Click to AI auto-name presentation from slides' : undefined}
+          role={onRefreshTitle ? 'button' : undefined}
+          tabIndex={onRefreshTitle ? 0 : undefined}
+          onKeyDown={(e) => {
+            if (onRefreshTitle && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              onRefreshTitle();
+            }
+          }}
+        >
+          <span className="titlebar-title-text">{title}</span>
+          {onRefreshTitle && (
+            <span
+              className={`titlebar-refresh-icon ${isRefreshingTitle ? 'spinning' : ''}`}
+              title="Refresh / auto-generate title from slides"
+            >
+              ✦
+            </span>
+          )}
           {isDirty && <span className="titlebar-dirty-dot" title="Unsaved changes" />}
         </div>
       </div>

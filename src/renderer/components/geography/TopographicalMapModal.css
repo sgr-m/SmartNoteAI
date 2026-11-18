@@ -365,7 +365,7 @@
 }
 
 .topo-canvas.measuring {
-  cursor: crosshair;
+  cursor: default;
 }
 
 .topo-canvas:active {

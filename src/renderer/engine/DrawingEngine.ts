@@ -1076,21 +1076,6 @@ export class DrawingEngine {
       this.drawEraserIndicator(ctx, this.currentPointerPos);
     }
 
-    // 4b. Draw "+" drawing pointer cursor indicator ONLY while actively drawing
-    if (
-      this.isPointerDown &&
-      this.currentPointerPos &&
-      (this.activeTool === 'pen' ||
-        this.activeTool === 'highlighter' ||
-        this.activeTool === 'shape' ||
-        this.activeTool === 'line') &&
-      !this.isPanning &&
-      !this.isResizingObject &&
-      !this.isDraggingObject
-    ) {
-      this.drawDrawingCursorIndicator(ctx, this.currentPointerPos);
-    }
-
     // 5. Draw resizing preview
     if (
       this.isResizingObject &&
@@ -2704,6 +2689,15 @@ export class DrawingEngine {
       }
 
       const minSize = 20;
+      if (img.isDiagram && (handle === 'se' || handle === 'sw' || handle === 'ne' || handle === 'nw')) {
+        const origAspect = img.width > 0 && img.height > 0 ? img.width / img.height : 1;
+        const targetH = Math.max(minSize, Math.round(width / origAspect));
+        if (handle === 'ne' || handle === 'nw') {
+          y -= (targetH - height);
+        }
+        height = targetH;
+      }
+
       if (width < minSize) {
         if (handle === 'w' || handle === 'nw' || handle === 'sw') {
           x -= (minSize - width);
@@ -4175,12 +4169,12 @@ export class DrawingEngine {
     if (mode.isHtml) {
       const fontSize = text.fontSize || 24;
       const fontFamily = text.fontFamily || 'Inter, system-ui, -apple-system, sans-serif';
-      const availableMaxW = Math.max(1200, (text.width || 800) * 1.1, 1600);
+      const availableMaxW = Math.max(3840, (text.width || 800) * 1.2);
       const measured = measureHtmlSize(text.content, fontSize, fontFamily, availableMaxW);
-      const targetW = Math.max(text.width || 0, measured.width);
-      const targetH = Math.max(text.height || 0, measured.height);
-      const drawTw = Math.max(tw, measured.width * s);
-      const drawTh = Math.max(th, measured.height * s);
+      const targetW = text.width || Math.max(1200, measured.width);
+      const targetH = text.height || Math.max(48, measured.height);
+      const drawTw = targetW * s;
+      const drawTh = targetH * s;
 
       const img = getCachedHtmlImage(
         text.id,
@@ -4265,12 +4259,12 @@ export class DrawingEngine {
     if (mode.isMarkdown) {
       const fontSize = text.fontSize || 36;
       const fontFamily = text.fontFamily || 'Inter, -apple-system, sans-serif';
-      const availableMaxW = Math.max(1200, (text.width || 800) * 1.1, 1600);
+      const availableMaxW = Math.max(3840, (text.width || 800) * 1.2);
       const measured = measureMarkdownSize(text.content, fontSize, fontFamily, availableMaxW, text.lineHeight || 1.45, text.textAlign || 'left');
       const targetW = text.width || measured.width;
       const targetH = text.height || measured.height;
-      const drawTw = (text.width || measured.width) * s;
-      const drawTh = (text.height || measured.height) * s;
+      const drawTw = targetW * s;
+      const drawTh = targetH * s;
 
       const img = getCachedMarkdownImage(
         text.id,
@@ -4607,14 +4601,36 @@ export class DrawingEngine {
       ctx.globalAlpha = imgObj.opacity;
     }
 
+    const isSvgDiagram = Boolean(imgObj.isDiagram || imgObj.dataUrl?.startsWith('data:image/svg+xml'));
+    let drawX = x;
+    let drawY = y;
+    let drawW = w;
+    let drawH = h;
+
+    if (isSvgDiagram && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      const naturalAspect = img.naturalWidth / img.naturalHeight;
+      const boxAspect = w / h;
+      if (boxAspect > naturalAspect) {
+        // Container box is wider: auto-fit to height and center horizontally
+        drawH = h;
+        drawW = h * naturalAspect;
+        drawX = x + (w - drawW) / 2;
+      } else {
+        // Container box is taller: auto-fit to width and center vertically
+        drawW = w;
+        drawH = w / naturalAspect;
+        drawY = y + (h - drawH) / 2;
+      }
+    }
+
     if (imgObj.rotation) {
       const cx = x + w / 2;
       const cy = y + h / 2;
       ctx.translate(cx, cy);
       ctx.rotate((imgObj.rotation * Math.PI) / 180);
-      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
     } else {
-      ctx.drawImage(img, x, y, w, h);
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
     }
 
     ctx.restore();
@@ -5229,9 +5245,8 @@ export class DrawingEngine {
       case 'highlighter':
       case 'shape':
       case 'line':
-        return 'crosshair';
       case 'eraser':
-        return 'cell';
+        return 'default';
       case 'pan':
         return 'grab';
       case 'text':

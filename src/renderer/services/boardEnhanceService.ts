@@ -14,11 +14,13 @@
  */
 
 import { CanvasObject, TextObject, ShapeObject, Page, PageBackground } from '../../shared/types';
+import { isUntitledLesson } from './autoTitleService';
 import { aiProviderManager, AIProviderManager } from './aiPresentation/aiProviderManager';
 import { measureMarkdownSize } from './markdownRenderService';
 import { detectTextFormatMode } from './formatDetectionService';
 import { measureHtmlSize, normalizeGeneratedHtml } from './htmlRenderService';
 import { measureLatexSize } from './latexService';
+import { getMasterPrompt } from './masterPromptService';
 import { v4 as uuidv4 } from 'uuid';
 
 export interface EnhanceStep {
@@ -43,7 +45,9 @@ export interface IndividualEnhanceOptions {
   textObj: TextObject;
   canvasWidth?: number;
   canvasHeight?: number;
+  displayWidth?: number;
   backgroundColor?: string;
+  holderBgColor?: string;
   slideTitle?: string;
   subject?: string;
   providerManager?: AIProviderManager;
@@ -218,6 +222,213 @@ export function formatMarkdownTable(rawText: string): string {
   }
 
   return tableRows.join('\n');
+}
+
+/**
+ * Splits a text object into multiple text boxes if it contains both introductory / explanatory text
+ * and a Markdown table. The table is kept strictly in its own isolated text box formatted as Markdown.
+ */
+export function splitTextAndTables(textObj: TextObject): TextObject[] {
+  if (textObj.type !== 'text' || !textObj.content) {
+    return [textObj];
+  }
+
+  const raw = textObj.content;
+  const lines = raw.split(/\r?\n/);
+
+  let tableStartIdx = -1;
+  let tableEndIdx = -1;
+
+  for (let i = 0; i < lines.length - 1; i++) {
+    const line = lines[i].trim();
+    const nextLine = lines[i + 1].trim();
+    if (
+      line.includes('|') &&
+      /^[|\s]*:?-+:?[|\s\-:]+$/.test(nextLine) &&
+      nextLine.includes('|')
+    ) {
+      tableStartIdx = i;
+      break;
+    }
+  }
+
+  if (tableStartIdx === -1) {
+    return [textObj];
+  }
+
+  for (let i = tableStartIdx + 2; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line.includes('|')) {
+      tableEndIdx = i;
+      break;
+    }
+  }
+  if (tableEndIdx === -1) {
+    tableEndIdx = lines.length;
+  }
+
+  const beforeLines = lines.slice(0, tableStartIdx);
+  const tableLines = lines.slice(tableStartIdx, tableEndIdx);
+  const afterLines = lines.slice(tableEndIdx);
+
+  const beforeText = beforeLines.join('\n').trim();
+  const tableText = tableLines.join('\n').trim();
+  const afterText = afterLines.join('\n').trim();
+
+  // If there's no non-table text before or after, keep as single table object
+  if (!beforeText && !afterText) {
+    return [
+      {
+        ...textObj,
+        content: tableText,
+        isMarkdown: true,
+        isHtml: false,
+        isLatex: false,
+      },
+    ];
+  }
+
+  const result: TextObject[] = [];
+  const baseW = textObj.width || 800;
+
+  if (beforeText) {
+    result.push({
+      ...textObj,
+      id: `${textObj.id}-intro`,
+      content: beforeText,
+      preset: 'body',
+    });
+  }
+
+  if (tableText) {
+    result.push({
+      ...textObj,
+      id: `${textObj.id}-tbl`,
+      content: tableText,
+      isMarkdown: true,
+      isHtml: false,
+      isLatex: false,
+      preset: 'body',
+      width: Math.max(baseW, 900),
+    });
+  }
+
+  if (afterText) {
+    result.push({
+      ...textObj,
+      id: `${textObj.id}-after`,
+      content: afterText,
+      preset: 'body',
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Intelligent Multi-Box Canvas Decomposer:
+ * Analyzes dense or composite slide text content and breaks it down into multiple distinct,
+ * cleanly separated text boxes (Title, Problem/Question, Step-by-Step Breakdown, and Final Answer).
+ * This ensures the AI/presentation engine uses the full canvas width (1400-1760px) and never
+ * squashes multi-part questions into cramped 400px columns.
+ */
+export function splitSlideContentIntoSemanticBoxes(textObj: TextObject): TextObject[] {
+  if (textObj.type !== 'text' || !textObj.content) {
+    return [textObj];
+  }
+
+  // 1. First split any tables out into their own isolated text boxes
+  const tableSplits = splitTextAndTables(textObj);
+  const result: TextObject[] = [];
+
+  for (const part of tableSplits) {
+    if (isTableContent(part.content) || part.id.includes('-tbl')) {
+      result.push({
+        ...part,
+        isMarkdown: true,
+        isHtml: false,
+        isLatex: false,
+        width: Math.max(part.width || 800, 1400),
+      });
+      continue;
+    }
+
+    const raw = part.content;
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+    // Check for multi-part problem/solution structures:
+    const hasQuestion = lines.some((l) => /^(question|problem|example\s*\d*|exercise):/i.test(l));
+    const hasSteps = lines.some((l) => /^[•\-\*]?\s*(step\s*\d+|method|part\s*[a-z]|phase):/i.test(l));
+    const hasFinalAnswer = lines.some((l) => /^[•\-\*]?\s*(final\s*answer|solution|result|qed|conclusion):/i.test(l));
+
+    if ((hasQuestion && (hasSteps || hasFinalAnswer)) || (hasSteps && hasFinalAnswer)) {
+      let currentSection: 'question' | 'steps' | 'answer' = hasQuestion ? 'question' : 'steps';
+      const questionLines: string[] = [];
+      const stepsLines: string[] = [];
+      const answerLines: string[] = [];
+
+      for (const line of lines) {
+        if (/^[•\-\*]?\s*(final\s*answer|solution|result|qed|conclusion):/i.test(line)) {
+          currentSection = 'answer';
+        } else if (/^[•\-\*]?\s*(step\s*\d+|method|part\s*[a-z]|phase):/i.test(line)) {
+          currentSection = 'steps';
+        } else if (/^(question|problem|example\s*\d*|exercise):/i.test(line)) {
+          currentSection = 'question';
+        }
+
+        if (currentSection === 'question') {
+          questionLines.push(line);
+        } else if (currentSection === 'steps') {
+          stepsLines.push(line);
+        } else {
+          answerLines.push(line);
+        }
+      }
+
+      const wideWidth = Math.max(part.width || 800, 1500);
+
+      if (questionLines.length > 0) {
+        result.push({
+          ...part,
+          id: `${part.id}-q`,
+          content: questionLines.join('\n\n'),
+          width: wideWidth,
+          preset: 'body',
+          fontSize: Math.max(26, part.fontSize || 28),
+        });
+      }
+
+      if (stepsLines.length > 0) {
+        result.push({
+          ...part,
+          id: `${part.id}-steps`,
+          content: stepsLines.join('\n\n'),
+          width: wideWidth,
+          preset: 'body',
+          fontSize: Math.max(24, Math.min(28, part.fontSize || 26)),
+        });
+      }
+
+      if (answerLines.length > 0) {
+        result.push({
+          ...part,
+          id: `${part.id}-ans`,
+          content: answerLines.join('\n\n'),
+          width: wideWidth,
+          preset: 'important',
+          fontSize: Math.max(26, part.fontSize || 28),
+        });
+      }
+      continue;
+    }
+
+    result.push({
+      ...part,
+      width: Math.max(part.width || 800, 1400),
+    });
+  }
+
+  return result;
 }
 
 /**
@@ -415,63 +626,91 @@ function buildEnhancePrompt(params: {
   y: number;
   width: number;
   height: number;
-  bgColor: string;
+  canvasWidth: number;
+  canvasHeight: number;
+  displayWidth: number;
+  holderBgColor: string;
   isDark: boolean;
   slideTitle?: string;
   subject?: string;
   role: TextRole;
+  userFontSize: number;
 }): string {
   const positionDesc = params.y < 200
-    ? 'Top of slide (Primary Presentation Heading / Title)'
+    ? 'Top of slide (Primary Presentation Heading / Title Banner)'
     : params.y < 450
     ? 'Upper-middle area (Subtitle, Problem Statement, or Lead Definition)'
     : params.y < 750
     ? 'Center area (Core Content, Calculation Table, Derivation, or Formula)'
     : 'Bottom area (Summary, Note, or Practice Question)';
 
-  return `You are an expert Presentation Visual Designer and Classroom Instructional Specialist designing interactive slides for teachers to teach students.
+  return `You are an expert Presentation Visual Designer and Classroom Instructional Specialist designing interactive slides for smartboard lectures.
+The teacher is preparing an interactive smartboard lecture for a classroom.
 Enhance this specific slide element into an aesthetically stunning, modern presentation element with high contrast and classroom clarity.
 
-ELEMENT CONTEXT:
+SMARTBOARD LECTURE CONTEXT:
+- Context: The user is an educator preparing an interactive smartboard lecture for students.
+- Current Display / Viewport Width: ${params.displayWidth}px
+- Slide Canvas Dimensions: ${params.canvasWidth}px x ${params.canvasHeight}px
+- Canvas coordinates: x=${params.x}, y=${params.y}, width=${params.width}, height=${params.height}
+- Slide area: ${positionDesc}
+- Background color of current selected area (center of holder where text appears): ${params.holderBgColor} (${params.isDark ? 'Dark Chalkboard Theme' : 'Light Whiteboard Theme'})
+- Slide Topic: ${params.slideTitle || 'Classroom Lesson'} ${params.subject ? `(${params.subject})` : ''}
+- Classified Role: ${params.role}
+- User Chosen Font Size: ${params.userFontSize}px
 - Original Text:
 """
 ${params.content}
 """
-- Canvas coordinates: x=${params.x}, y=${params.y}, width=${params.width}, height=${params.height}
-- Slide area: ${positionDesc}
-- Canvas Background Color: ${params.bgColor} (${params.isDark ? 'Dark Chalkboard Theme' : 'Light Whiteboard Theme'})
-- Slide Topic: ${params.slideTitle || 'Classroom Lesson'} ${params.subject ? `(${params.subject})` : ''}
-- Classified Role: ${params.role}
 
-DESIGN & STYLING RULES:
+CRITICAL BACKGROUND & CONTRAST RULES:
+1. HOLDER BACKGROUND CONTRAST:
+   - The holder background color (${params.holderBgColor}) is the color beneath this element.
+   - NEVER make the element's own background muddy green or dark chalkboard green unless explicitly requested.
+   - Do NOT blend or camouflage the element into the background! It must pop distinctly with sharp contrast and crystal-clear readability from the back of the classroom.
+2. FULL SCREEN / SLIDE WIDTH FREEDOM (NO MAX-WIDTH):
+   - For headings and titles, you MUST use 100% width of the screen / container (e.g. width: 100%).
+   - NEVER use max-width to cap or restrict component width, as the app runs on screens up to 110 inches!
+   - Ensure 0.5% margin/padding from all directions of the text box holder.
+
+CREATIVE TITLE & DESIGN FREEDOM:
+Do NOT stick to any static style or simple underline. Use your own creative intelligence and graphic design training to generate a unique, professional lecture element.
+Sample title inspiration ideas (synthesize, adapt, and innovate):
+- Slanted / Angled Ribbon Banner: A wide geometric banner with angled polygon accents (e.g. clip-path: polygon(...)), a distinct colored badge/tag on the left or right, and bold contrast text (e.g. clean white or light banner with vibrant teal, orange, or purple geometric ribbon tags).
+- Dynamic Dark Tech Banner: Deep slate/charcoal container with vibrant angled accents (e.g., cyan, crimson, amber), dual slant lines, and crisp white typography.
+- Capsule / Pill Title Bar: Smooth rounded pill shape (border-radius: 9999px) with a contrasting circular or semi-circular icon emblem on the left, soft background fill, and elegant bold font.
+- High-Contrast Two-Tone Split Header: An accent color block for the topic/chapter name, seamlessly connected to a wide container for the main title.
+- Glassmorphic Presentation Ribbon: Frosted glass panel with a vibrant glowing left border, subtle gradient sheen, and a floating metadata pill.
+
+CRITICAL FONT SIZE RULE (USER CONTROLLED):
+- Font size MUST remain controlled by the user via the board UI controls (A- / A+ buttons).
+- NEVER hardcode fixed \`font-size\` in px, pt, or rem in CSS (\`style="..."\` or \`<style>\`).
+- Use relative font sizing (e.g. \`font-size: 1em;\`, \`font-size: 0.8em;\`, \`font-size: 1.15em;\` or leave the main text unstyled by font-size so it inherits the board's user font size).
+- Set "fontSize": ${params.userFontSize} in your JSON response.
+
+CRITICAL MATH AND LATEX RULES:
+1. PRESERVE ALL LATEX FORMULAS:
+   - If the text contains mathematical, algebraic, or logic expressions (e.g. $L = (A \cdot B) + \bar{C}$, $a^2 + b^2 = c^2$, $\bar{A}$, $\neg C$, $x \in \mathbb{R}$), you MUST PRESERVE the exact LaTeX formula enclosed in $...$ (inline) or $$...$$ (display).
+   - NEVER convert formulas to HTML entities like &not;, &nbsp;, &times;, &plus; or pseudo-code text! ALWAYS keep pure LaTeX math syntax ($L = (A \cdot B) + \bar{C}$).
+2. NO SOLID COLOR BANNERS FOR BODY TEXT:
+   - NEVER put ordinary body explanations, descriptions, or commentary inside heavy, screaming solid color banners or bright full-bleed cards (like solid blue #007bff or green).
+   - Keep body text clean, readable, and elegant with crisp typography and subtle styling.
+3. TABLES MUST BE PURE MARKDOWN:
+   - If the element is or contains a table, return it strictly as Markdown (| Col 1 | Col 2 |).
+   - NEVER convert tables into HTML.
+
+FORMAT RULES:
 1. IF FORMULA / EQUATION (role: "definition-formula"):
-   - format MUST be "latex".
-   - Output ONLY the pure mathematical formula in LaTeX display format ($$...$$).
-   - NEVER add labels, pills, tags, or headers on top (NO 'CORE FORMULA', 'STATISTICAL FORMULA', 'FORMULA', etc.).
-   - Color MUST be pure chalk white (${params.isDark ? '#ffffff' : '#0f172a'}). NEVER yellow.
-
+   - format MUST be "latex". Output ONLY the pure mathematical formula in LaTeX display format ($$...$$). Pure chalk white (${params.isDark ? '#ffffff' : '#0f172a'}). NO pill labels.
 2. IF TABULAR DATA / FREQUENCY TABLE (role: "table"):
-   - format MUST be "markdown".
-   - CRITICAL REQUIREMENT: PRESERVE ALL ORIGINAL ROWS, COLUMNS, NUMBERS, AND TOTALS EXACTLY! Do NOT drop rows, do NOT swap columns, and do NOT alter data values.
-   - Format as a clean, aligned Markdown table with KaTeX math symbols ($x_i$, $f_i$, $\\sum f_i = 20$).
-   - Bold headers and totals row (**Totals**).
-
+   - format MUST be "markdown". Preserve ALL rows, columns, numbers, and totals exactly. Format with KaTeX math symbols ($x_i$, $f_i$). NEVER output <table> HTML.
 3. IF HEADING / TITLE (role: "title"):
-   - format CAN be "html" or "markdown".
-   - Clean, commanding typography (JSON fontSize 36-40, fontWeight 700).
-   - Title color: ${params.isDark ? '#ffffff' : '#0f172a'}.
-   - Include an elegant subtle gradient underline or border.
-   - STRICTLY FORBIDDEN: Do NOT use red flag emojis or '# 🚩' tags. Do NOT use yellow headings.
-
-4. IF SUBTITLE / BODY / EXPLANATION (role: "subheading" | "body" | "note-warning"):
-   - format CAN be "html" or "markdown".
-   - Crisp, high-contrast off-white text (${params.isDark ? '#e2e8f0' : '#1e293b'}). NEVER make body text yellow.
-   - Bold key conceptual terms with an accent color like sky blue (#38bdf8) or mint (#34d399).
-   - For callout notes or key assumptions: Wrap in a modern translucent card with a left accent border.
-
-5. CRITICAL HTML RULES (whenever format is "html"):
-   - NEVER put any CSS \`font-size\` property anywhere in HTML \`style="..."\` or \`<style>\` (NO \`font-size: ...px\`, \`pt\`, or \`rem\`). Font sizing MUST remain controlled solely via the board's JSON \`fontSize\` field so the teacher can resize dynamically with A-/A+.
-   - NEVER leave raw Markdown syntax inside HTML output (NO \`**bold**\`, \`*italic*\`, \`# headings\`, \`--\`, \`---\`, \`- bullets\`, or backticks). Convert everything into pure, well-formed HTML tags (\`<strong>\`, \`<em>\`, \`<code>\`, \`<hr/>\`, \`<div>\`, \`<span>\`).
+   - format CAN be "html" or "markdown". Generate a modern title banner with rich HTML/CSS.
+4. IF SUBTITLE / BODY / EXPLANATION:
+   - format CAN be "html" or "markdown". Crisp text with bold accents. Do NOT use solid full-bleed color backgrounds.
+5. CLEAN HTML:
+   - NEVER leave raw Markdown syntax inside HTML output (NO **, *, #, --). Convert to proper tags.
+   - NEVER output HTML entity &not; or &nbsp; for mathematical NOT operations. Use LaTeX $\bar{C}$ or $\neg C$.
 
 OUTPUT FORMAT:
 Return a valid JSON object strictly matching this schema:
@@ -486,6 +725,7 @@ Return a valid JSON object strictly matching this schema:
 
 /**
  * Built-in educational visual designer fallback (ensures 100% offline reliability).
+ * Offers 5 creative, diverse presentation styles inspired by modern smartboard lecture graphics.
  */
 function generateOnlinePresentationStyle(params: {
   content: string;
@@ -493,19 +733,70 @@ function generateOnlinePresentationStyle(params: {
   isDark: boolean;
   palette: any;
   slideTitle?: string;
+  userFontSize?: number;
+  elementIndex?: number;
 }): { content: string; fontSize: number; color: string; fontWeight: number; isMarkdown: boolean; isHtml?: boolean; isLatex?: boolean } {
-  const { content, role, isDark, palette } = params;
+  const { content, role, isDark, palette, userFontSize = 36, elementIndex = 0 } = params;
 
   switch (role) {
     case 'title': {
       const cleanTitle = content.replace(/^#+\s*/, '').replace(/^[🚩📌💡🎯📐\s]+/, '').trim();
-      const gradEnd = isDark ? '#38bdf8' : '#0284c7';
-      const rawStyled = `<div style="font-family: 'Inter', system-ui, -apple-system, sans-serif;">\n  <div style="font-weight: 700; color: ${palette.title}; letter-spacing: -0.5px; line-height: 1.25;">${cleanTitle}</div>\n  <div style="width: 100%; height: 3px; background: linear-gradient(90deg, ${palette.underline} 0%, ${gradEnd} 60%, transparent 100%); margin-top: 10px; border-radius: 2px;"></div>\n</div>`;
+
+      // 5 distinct creative presentation styles (NO artificial badges like Topic or Interactive)
+      const variant = Math.abs(elementIndex + cleanTitle.length) % 5;
+      let rawStyled = '';
+
+      if (variant === 0) {
+        // Style 0 - Left Accent Ribbon Banner:
+        const accentGrad = isDark
+          ? 'linear-gradient(135deg, #0284c7 0%, #38bdf8 100%)'
+          : 'linear-gradient(135deg, #0f766e 0%, #14b8a6 100%)';
+        rawStyled = `<div style="font-family: 'Inter', system-ui, -apple-system, sans-serif; display: flex; align-items: stretch; width: 100%; box-sizing: border-box; box-shadow: 0 8px 24px rgba(0,0,0,0.32); border-radius: 8px; overflow: hidden; background: ${isDark ? 'rgba(15, 23, 42, 0.88)' : '#ffffff'}; border: 1px solid rgba(255, 255, 255, 0.12);">
+  <div style="width: 14px; background: ${accentGrad}; flex-shrink: 0;"></div>
+  <div style="flex: 1; padding: 18px 32px; font-weight: 700; font-size: 1.05em; color: ${isDark ? '#f8fafc' : '#0f172a'}; letter-spacing: -0.3px; line-height: 1.25;">
+    ${cleanTitle}
+  </div>
+</div>`;
+      } else if (variant === 1) {
+        // Style 1 - Dark Tech Slanted Banner:
+        const techAccent = isDark ? '#38bdf8' : '#f97316';
+        rawStyled = `<div style="font-family: 'Inter', system-ui, -apple-system, sans-serif; width: 100%; box-sizing: border-box;">
+  <div style="background: ${isDark ? '#0f172a' : '#f8fafc'}; color: ${isDark ? '#f8fafc' : '#0f172a'}; padding: 18px 36px; border-radius: 8px; font-weight: 700; font-size: 1.05em; border-left: 6px solid ${techAccent}; box-shadow: 0 10px 30px rgba(0,0,0,0.35); display: flex; align-items: center;">
+    <span style="letter-spacing: -0.3px;">${cleanTitle}</span>
+  </div>
+</div>`;
+      } else if (variant === 2) {
+        // Style 2 - Capsule / Pill Title Bar with Circular Emblem:
+        const pillAccent = isDark ? '#38bdf8' : '#0284c7';
+        const pillGrad = 'linear-gradient(135deg, #0284c7 0%, #38bdf8 100%)';
+        rawStyled = `<div style="font-family: 'Inter', system-ui, -apple-system, sans-serif; display: inline-flex; align-items: center; background: ${isDark ? 'rgba(30, 41, 59, 0.92)' : 'rgba(240, 249, 255, 0.96)'}; border: 1px solid ${pillAccent}; border-radius: 9999px; padding: 10px 36px 10px 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.22); width: 100%; box-sizing: border-box;">
+  <div style="width: 38px; height: 38px; border-radius: 50%; background: ${pillGrad}; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.1em; font-weight: 800; margin-right: 18px; flex-shrink: 0;">
+    ✦
+  </div>
+  <div style="font-weight: 700; font-size: 1.05em; color: ${isDark ? '#f8fafc' : '#0f172a'}; letter-spacing: -0.3px;">
+    ${cleanTitle}
+  </div>
+</div>`;
+      } else if (variant === 3) {
+        // Style 3 - Modern Glassmorphic Presentation Card:
+        const glassGrad = 'linear-gradient(180deg, rgba(15, 23, 42, 0.94) 0%, rgba(30, 41, 59, 0.94) 100%)';
+        rawStyled = `<div style="font-family: 'Inter', system-ui, -apple-system, sans-serif; background: ${glassGrad}; backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.12); border-left: 6px solid #38bdf8; border-radius: 8px; padding: 18px 32px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35); width: 100%; box-sizing: border-box;">
+  <div style="font-weight: 700; font-size: 1.05em; color: #f8fafc; letter-spacing: -0.3px; line-height: 1.25;">${cleanTitle}</div>
+</div>`;
+      } else {
+        // Style 4 - High-Contrast Headline with Gradient Underline:
+        const gradEnd = isDark ? '#38bdf8' : '#0284c7';
+        rawStyled = `<div style="font-family: 'Inter', system-ui, -apple-system, sans-serif; width: 100%; box-sizing: border-box;">
+  <div style="font-weight: 800; font-size: 1.05em; color: ${isDark ? '#f8fafc' : '#0f172a'}; letter-spacing: -0.5px; line-height: 1.25;">${cleanTitle}</div>
+  <div style="width: 320px; height: 4px; background: linear-gradient(90deg, ${palette.underline} 0%, ${gradEnd} 100%); margin-top: 10px; border-radius: 2px;"></div>
+</div>`;
+      }
+
       const styled = normalizeGeneratedHtml(rawStyled);
 
       return {
         content: styled,
-        fontSize: 40,
+        fontSize: Math.max(40, userFontSize || 40),
         color: palette.title,
         fontWeight: 700,
         isMarkdown: false,
@@ -621,6 +912,11 @@ export async function enhanceIndividualTextWithAI(
 
   const elementIdx = options.elementIndex ?? -1;
   const role = classifyTextRole(textObj.content, textObj.fontSize || 36, textObj.y, elementIdx);
+  const userFontSize = textObj.fontSize || 36;
+  const canvasW = options.canvasWidth || 1920;
+  const canvasH = options.canvasHeight || 1080;
+  const displayW = options.displayWidth || canvasW;
+  const holderBg = options.holderBgColor || options.backgroundColor || palette.canvasBg;
 
   // 1. Try calling the connected AI Agent
   const prompt = buildEnhancePrompt({
@@ -629,11 +925,15 @@ export async function enhanceIndividualTextWithAI(
     y: textObj.y,
     width: textObj.width || 800,
     height: textObj.height || 60,
-    bgColor: backgroundColor || palette.canvasBg,
+    canvasWidth: canvasW,
+    canvasHeight: canvasH,
+    displayWidth: displayW,
+    holderBgColor: holderBg,
     isDark,
     slideTitle,
     subject,
     role,
+    userFontSize,
   });
 
   const manager = options.providerManager || aiProviderManager;
@@ -642,6 +942,7 @@ export async function enhanceIndividualTextWithAI(
   let aiResult: any = null;
 
   try {
+    const masterEnhanceTextPrompt = getMasterPrompt('enhanceText');
     const res = await manager.generateStructuredJson<{
       format?: 'html' | 'latex' | 'markdown';
       content: string;
@@ -655,8 +956,8 @@ export async function enhanceIndividualTextWithAI(
       provider: activeProvider,
       model: activeModel,
       prompt,
-      systemPrompt: 'You are SmartNoteAI Visual Presentation Engine. Return only valid JSON for text styling.',
-      temperature: 0.3,
+      systemPrompt: masterEnhanceTextPrompt || 'You are SmartNoteAI Visual Presentation Engine. Return only valid JSON for text styling.',
+      temperature: 0.4,
       timeoutMs: 14000,
     });
 
@@ -674,27 +975,46 @@ export async function enhanceIndividualTextWithAI(
     isDark,
     palette,
     slideTitle,
+    userFontSize,
+    elementIndex: elementIdx >= 0 ? elementIdx : 0,
   });
 
   const rawFinalContent = aiResult?.content || fallback.content;
-  const finalFontSize = aiResult?.fontSize || fallback.fontSize;
+  // Respect the user's chosen font size; only fall back to AI/fallback if user had none
+  const finalFontSize = userFontSize || aiResult?.fontSize || fallback.fontSize || 36;
   const finalColor = aiResult?.color || fallback.color;
   const finalFontWeight = aiResult?.fontWeight || fallback.fontWeight;
 
   // Clean formulas from unwanted pill labels ("FORMULA", "CORE FORMULA", etc.)
   const isFormulaRole = role === 'definition-formula' || aiResult?.format === 'latex' || isMathFormulaText(rawFinalContent);
+  const isTableRole = role === 'table' || isTableContent(textObj.content);
   let cleanContent = isFormulaRole ? cleanFormulaContent(rawFinalContent) : rawFinalContent;
+  if (isTableRole) {
+    cleanContent = formatMarkdownTable(textObj.content);
+  }
 
   // Automatically detect format mode (HTML, LaTeX math, or Markdown)
   const detectedMode = detectTextFormatMode(cleanContent, {
-    isHtml: aiResult?.format === 'html' || aiResult?.isHtml || fallback.isHtml,
+    isHtml: !isTableRole && (aiResult?.format === 'html' || aiResult?.isHtml || fallback.isHtml),
     isLatex: isFormulaRole || aiResult?.format === 'latex' || aiResult?.isLatex || fallback.isLatex,
-    isMarkdown: aiResult?.format === 'markdown' || aiResult?.isMarkdown || fallback.isMarkdown,
+    isMarkdown: isTableRole || aiResult?.format === 'markdown' || aiResult?.isMarkdown || fallback.isMarkdown,
   });
 
   // Ensure generated HTML contains ZERO fixed CSS font-size declarations and ZERO raw Markdown tokens (**, --, #, etc.)
   if (detectedMode.isHtml) {
     cleanContent = normalizeGeneratedHtml(cleanContent);
+    // Body text must never be a screaming solid blue/green full-bleed banner
+    if (role === 'body') {
+      cleanContent = cleanContent
+        .replace(/background:\s*#(?:007bff|0284c7|2563eb|142d22|1b4332|0000ff)[^;"]*;?/gi, 'background: transparent;')
+        .replace(/background:\s*rgba?\([^)]+\);?/gi, '');
+    }
+  } else {
+    // For markdown, ensure any entity artifacts are cleaned
+    cleanContent = cleanContent
+      .replace(/&not;\s*([A-Za-z0-9])/g, '¬$1')
+      .replace(/&not;/g, '¬')
+      .replace(/&nbsp;/g, ' ');
   }
 
   // Calculate measured dimensions so formulas and HTML have natural snug bounds without giant empty margins
@@ -705,12 +1025,21 @@ export async function enhanceIndividualTextWithAI(
     finalWidth = Math.round(measured.width + 24);
     finalHeight = Math.round(measured.height + 16);
   } else if (detectedMode.isHtml) {
-    const measured = measureHtmlSize(cleanContent, finalFontSize, 'Inter, -apple-system, sans-serif', 1760);
-    finalWidth = Math.min(1760, Math.max(textObj.width || 600, measured.width));
-    finalHeight = Math.max(48, measured.height);
+    const measured = measureHtmlSize(cleanContent, finalFontSize, 'Inter, -apple-system, sans-serif', canvasW - 80);
+    // For presentation titles/headings, allow expanding to wide banner width across the slide
+    if (role === 'title') {
+      finalWidth = Math.min(canvasW - 80, Math.max(textObj.width || 800, 1350, measured.width));
+    } else {
+      finalWidth = Math.min(canvasW - 80, Math.max(textObj.width || 600, measured.width));
+    }
+    finalHeight = Math.max(52, measured.height);
   } else {
-    const measured = measureMarkdownSize(cleanContent, finalFontSize, textObj.fontFamily || 'Inter, -apple-system, sans-serif', 1760);
-    finalWidth = Math.min(1760, Math.max(textObj.width || 600, measured.width));
+    const measured = measureMarkdownSize(cleanContent, finalFontSize, textObj.fontFamily || 'Inter, -apple-system, sans-serif', canvasW - 80);
+    if (role === 'title') {
+      finalWidth = Math.min(canvasW - 80, Math.max(textObj.width || 800, 1350, measured.width));
+    } else {
+      finalWidth = Math.min(canvasW - 80, Math.max(textObj.width || 600, measured.width));
+    }
     finalHeight = Math.max(44, measured.height);
   }
 
@@ -754,8 +1083,18 @@ export async function enhanceSlideContentWithAI(
     };
   }
 
-  const isDark = isDarkChalkboardTheme(page.background?.color || (page as any).backgroundColor);
+  const rawBgColor = page.background?.color || (page as any).backgroundColor;
+  const isDark = isDarkChalkboardTheme(rawBgColor);
   const existingObjects = [...page.objects];
+
+  // Preserve user's existing background color! If they chose dark navy (#0f172a, #0d131f),
+  // black, slate, or green, KEEP that hue!
+  const canvasBg =
+    rawBgColor && typeof rawBgColor === 'string' && rawBgColor.trim() !== ''
+      ? rawBgColor.trim()
+      : isDark
+      ? '#0f172a'
+      : '#ffffff';
 
   const palette = isDark
     ? {
@@ -768,7 +1107,7 @@ export async function enhanceSlideContentWithAI(
         body: '#e2e8f0', // Crisp off-white for body text
         subtitle: '#cbd5e1',
         underline: '#38bdf8',
-        canvasBg: '#142d22',
+        canvasBg,
       }
     : {
         title: '#0f172a',
@@ -780,24 +1119,30 @@ export async function enhanceSlideContentWithAI(
         body: '#1e293b',
         subtitle: '#334155',
         underline: '#2563eb',
-        canvasBg: '#ffffff',
+        canvasBg,
       };
 
-  const newBackground: PageBackground = {
+  const newBackground: PageBackground = page.background || {
     type: 'color',
-    color: palette.canvasBg,
+    color: canvasBg,
   };
 
-  // 1. Separate objects into non-decorative items and decorative lines
-  const nonDecorative = existingObjects.filter((o) => {
+  // 1. Separate objects into non-decorative items and expand composite text/tables into multiple text boxes
+  const nonDecorative: CanvasObject[] = [];
+  for (const o of existingObjects) {
     if (o.type === 'shape' && (o.id.startsWith('title-accent') || (o as any).shapeType === 'line')) {
-      return false;
+      continue;
     }
     if (o.type === 'image' && o.id.startsWith('icon-')) {
-      return false;
+      continue;
     }
-    return true;
-  });
+    if (o.type === 'text') {
+      const splitBoxes = splitSlideContentIntoSemanticBoxes(o as TextObject);
+      nonDecorative.push(...splitBoxes);
+    } else {
+      nonDecorative.push(o);
+    }
+  }
 
   const getObjY = (o: CanvasObject): number => {
     if (o.type === 'stroke') return o.bbox?.y ?? 0;
@@ -1004,8 +1349,18 @@ export function enhanceSlideContent(page: Page): EnhanceResult {
     };
   }
 
-  const isDark = isDarkChalkboardTheme(page.background?.color || (page as any).backgroundColor);
+  const rawBgColor = page.background?.color || (page as any).backgroundColor;
+  const isDark = isDarkChalkboardTheme(rawBgColor);
   const existingObjects = [...page.objects];
+
+  // Preserve user's existing background color! If they chose dark navy (#0f172a, #0d131f),
+  // black, slate, or green, KEEP that hue!
+  const canvasBg =
+    rawBgColor && typeof rawBgColor === 'string' && rawBgColor.trim() !== ''
+      ? rawBgColor.trim()
+      : isDark
+      ? '#0f172a'
+      : '#ffffff';
 
   const palette = isDark
     ? {
@@ -1018,7 +1373,7 @@ export function enhanceSlideContent(page: Page): EnhanceResult {
         body: '#e2e8f0', // Crisp off-white for body text
         subtitle: '#cbd5e1',
         underline: '#38bdf8',
-        canvasBg: '#142d22',
+        canvasBg,
       }
     : {
         title: '#0f172a',
@@ -1030,23 +1385,30 @@ export function enhanceSlideContent(page: Page): EnhanceResult {
         body: '#1e293b',
         subtitle: '#334155',
         underline: '#2563eb',
-        canvasBg: '#ffffff',
+        canvasBg,
       };
 
-  const newBackground: PageBackground = {
+  const newBackground: PageBackground = page.background || {
     type: 'color',
-    color: palette.canvasBg,
+    color: canvasBg,
   };
 
-  const nonDecorative = existingObjects.filter((o) => {
+  // 1. Separate objects into non-decorative items and expand composite text/tables into multiple text boxes
+  const nonDecorative: CanvasObject[] = [];
+  for (const o of existingObjects) {
     if (o.type === 'shape' && (o.id.startsWith('title-accent') || (o as any).shapeType === 'line')) {
-      return false;
+      continue;
     }
     if (o.type === 'image' && o.id.startsWith('icon-')) {
-      return false;
+      continue;
     }
-    return true;
-  });
+    if (o.type === 'text') {
+      const splitBoxes = splitSlideContentIntoSemanticBoxes(o as TextObject);
+      nonDecorative.push(...splitBoxes);
+    } else {
+      nonDecorative.push(o);
+    }
+  }
 
   const getObjY = (o: CanvasObject): number => {
     if (o.type === 'stroke') return o.bbox?.y ?? 0;
@@ -1068,6 +1430,8 @@ export function enhanceSlideContent(page: Page): EnhanceResult {
       isDark,
       palette,
       slideTitle: page.title,
+      userFontSize: tObj.fontSize,
+      elementIndex: idx,
     });
 
     const mode = detectTextFormatMode(styled.content, {
@@ -1118,7 +1482,14 @@ export function enhanceSlideContent(page: Page): EnhanceResult {
     } as CanvasObject;
     reflowedObjects.push(positionedItem);
 
-    if (item.type === 'text' && ((item as TextObject).content.startsWith('# ') || (item as TextObject).content.includes('🚩')) && !(item as TextObject).content.includes('linear-gradient')) {
+    const isFirstItem = reflowedObjects.length === 1;
+    if (
+      isFirstItem &&
+      item.type === 'text' &&
+      !isTable &&
+      !((item as TextObject).isLatex) &&
+      !(item as TextObject).content.includes('linear-gradient')
+    ) {
       const titleLen = (item as TextObject).content.replace(/^#+\s*/, '').length;
       const underlineW = Math.min(800, Math.max(220, titleLen * 22));
       decorativeUnderlines.push({

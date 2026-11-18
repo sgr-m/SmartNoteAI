@@ -9,6 +9,18 @@ import { aiProviderManager } from '../services/aiPresentation/aiProviderManager'
 import { AIProviderType } from '../../shared/aiPresentationTypes';
 import { OPENAI_CURATED_MODELS, GEMINI_CURATED_MODELS, OLLAMA_RECOMMENDED_MODELS } from '../services/aiPresentation/adapters';
 import { AIModelInfo } from '../../shared/aiPresentationTypes';
+import {
+  MasterPromptTask,
+  MasterPromptProfile,
+  MASTER_PROMPT_TASKS,
+  getAllPromptProfiles,
+  getActivePromptProfile,
+  setActivePromptProfile,
+  duplicatePromptProfile,
+  saveCustomPromptProfile,
+  deleteCustomPromptProfile,
+  resetToDefaultPrompt,
+} from '../services/masterPromptService';
 import './SettingsModal.css';
 
 interface SettingsModalProps {
@@ -17,7 +29,7 @@ interface SettingsModalProps {
 
 export function SettingsModal({ onClose }: SettingsModalProps): React.ReactElement {
   const { toolState, setPenStyle, toolbarScale, setToolbarScale } = useAppContext();
-  const [activeTab, setActiveTab] = useState<'general' | 'stylus' | 'plugins' | 'ai'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'stylus' | 'plugins' | 'ai' | 'prompts'>('general');
 
   // Local settings state
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -39,6 +51,160 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
   const [connResult, setConnResult] = useState<{ success: boolean; message: string } | null>(null);
   const [keyFeedback, setKeyFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [ollamaModels, setOllamaModels] = useState<AIModelInfo[]>([]);
+
+  // Master AI Prompts Management State
+  const [selectedPromptTask, setSelectedPromptTask] = useState<MasterPromptTask>('enhanceSlide');
+  const [promptProfiles, setPromptProfiles] = useState<MasterPromptProfile[]>(() => getAllPromptProfiles('enhanceSlide'));
+  const [activeProfile, setActiveProfile] = useState<MasterPromptProfile>(() => getActivePromptProfile('enhanceSlide'));
+  const [editorName, setEditorName] = useState(activeProfile.name);
+  const [editorDescription, setEditorDescription] = useState(activeProfile.description);
+  const [editorText, setEditorText] = useState(activeProfile.promptText);
+  const [promptFeedback, setPromptFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+
+  const handleTaskSwitch = (task: MasterPromptTask) => {
+    setSelectedPromptTask(task);
+    const profiles = getAllPromptProfiles(task);
+    const active = getActivePromptProfile(task);
+    setPromptProfiles(profiles);
+    setActiveProfile(active);
+    setEditorName(active.name);
+    setEditorDescription(active.description);
+    setEditorText(active.promptText);
+    setPromptFeedback(null);
+  };
+
+  const handleProfileSelect = (profileId: string) => {
+    const prof = promptProfiles.find((p) => p.id === profileId);
+    if (prof) {
+      setActiveProfile(prof);
+      setEditorName(prof.name);
+      setEditorDescription(prof.description);
+      setEditorText(prof.promptText);
+      setActivePromptProfile(selectedPromptTask, prof.id);
+      setPromptFeedback({
+        type: 'info',
+        message: `Activated profile: "${prof.name}".`,
+      });
+    }
+  };
+
+  const handleDuplicateProfile = () => {
+    try {
+      const cloned = duplicatePromptProfile(activeProfile.id);
+      const updatedList = getAllPromptProfiles(selectedPromptTask);
+      setPromptProfiles(updatedList);
+      setActiveProfile(cloned);
+      setEditorName(cloned.name);
+      setEditorDescription(cloned.description);
+      setEditorText(cloned.promptText);
+      setPromptFeedback({
+        type: 'success',
+        message: `Created working copy "${cloned.name}". You can now customize and save it.`,
+      });
+    } catch (err: any) {
+      setPromptFeedback({
+        type: 'error',
+        message: err?.message || 'Failed to duplicate profile.',
+      });
+    }
+  };
+
+  const handlePromptTextChange = (newText: string) => {
+    if (activeProfile.isDefault) {
+      // Protection: if default, create a duplicate working copy on edit
+      const cloned = duplicatePromptProfile(activeProfile.id);
+      cloned.promptText = newText;
+      saveCustomPromptProfile(cloned);
+      const updatedList = getAllPromptProfiles(selectedPromptTask);
+      setPromptProfiles(updatedList);
+      setActiveProfile(cloned);
+      setEditorName(cloned.name);
+      setEditorDescription(cloned.description);
+      setEditorText(newText);
+      setPromptFeedback({
+        type: 'info',
+        message: '🔒 Built-in Master Prompt is protected. Created a custom working copy for you to customize!',
+      });
+    } else {
+      setEditorText(newText);
+    }
+  };
+
+  const handlePromptNameChange = (newName: string) => {
+    if (activeProfile.isDefault) {
+      const cloned = duplicatePromptProfile(activeProfile.id, newName);
+      saveCustomPromptProfile(cloned);
+      const updatedList = getAllPromptProfiles(selectedPromptTask);
+      setPromptProfiles(updatedList);
+      setActiveProfile(cloned);
+      setEditorName(cloned.name);
+      setEditorDescription(cloned.description);
+      setEditorText(cloned.promptText);
+      setPromptFeedback({
+        type: 'info',
+        message: '🔒 Built-in Master Prompt is protected. Created a custom working copy for you to customize!',
+      });
+    } else {
+      setEditorName(newName);
+    }
+  };
+
+  const handleSavePrompt = () => {
+    if (activeProfile.isDefault) {
+      handleDuplicateProfile();
+      return;
+    }
+
+    const updatedProfile: MasterPromptProfile = {
+      ...activeProfile,
+      name: editorName.trim() || 'Custom Prompt',
+      description: editorDescription.trim(),
+      promptText: editorText,
+    };
+
+    saveCustomPromptProfile(updatedProfile);
+    setActivePromptProfile(selectedPromptTask, updatedProfile.id);
+    const updatedList = getAllPromptProfiles(selectedPromptTask);
+    setPromptProfiles(updatedList);
+    setActiveProfile(updatedProfile);
+    setPromptFeedback({
+      type: 'success',
+      message: `Prompt profile "${updatedProfile.name}" saved & activated!`,
+    });
+  };
+
+  const handleDeletePrompt = () => {
+    if (activeProfile.isDefault) return;
+    if (confirm(`Are you sure you want to delete custom profile "${activeProfile.name}"?`)) {
+      deleteCustomPromptProfile(activeProfile.id);
+      const updatedList = getAllPromptProfiles(selectedPromptTask);
+      const active = getActivePromptProfile(selectedPromptTask);
+      setPromptProfiles(updatedList);
+      setActiveProfile(active);
+      setEditorName(active.name);
+      setEditorDescription(active.description);
+      setEditorText(active.promptText);
+      setPromptFeedback({
+        type: 'info',
+        message: `Deleted custom profile. Reverted to "${active.name}".`,
+      });
+    }
+  };
+
+  const handleResetToDefault = () => {
+    resetToDefaultPrompt(selectedPromptTask);
+    const updatedList = getAllPromptProfiles(selectedPromptTask);
+    const def = getActivePromptProfile(selectedPromptTask);
+    setPromptProfiles(updatedList);
+    setActiveProfile(def);
+    setEditorName(def.name);
+    setEditorDescription(def.description);
+    setEditorText(def.promptText);
+    setPromptFeedback({
+      type: 'info',
+      message: `Reset active prompt for this task back to default.`,
+    });
+  };
 
   useEffect(() => {
     aiProviderManager.hasApiKey('openai').then(setHasKeyOpenAI).catch(() => {});
@@ -211,6 +377,12 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
             onClick={() => setActiveTab('ai')}
           >
             🤖 AI Teaching Assistant
+          </button>
+          <button
+            className={`settings-tab-btn ${activeTab === 'prompts' ? 'active' : ''}`}
+            onClick={() => setActiveTab('prompts')}
+          >
+            ✨ Master AI Prompts
           </button>
         </div>
 
@@ -535,6 +707,161 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
                   {connResult.message}
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === 'prompts' && (
+            <div className="settings-section master-prompts-section">
+              {/* Task Switcher Pills */}
+              <div className="master-prompt-task-pills">
+                {MASTER_PROMPT_TASKS.map((t) => (
+                  <button
+                    key={t.task}
+                    className={`master-prompt-task-pill ${selectedPromptTask === t.task ? 'active' : ''}`}
+                    onClick={() => handleTaskSwitch(t.task)}
+                  >
+                    <span className="task-pill-icon">{t.icon}</span>
+                    <span className="task-pill-title">{t.title}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Task Info & Profile Selection Card */}
+              <div className="plugin-card master-prompt-card">
+                <div className="master-prompt-header-row">
+                  <div>
+                    <div className="setting-label">
+                      {MASTER_PROMPT_TASKS.find((t) => t.task === selectedPromptTask)?.icon}{' '}
+                      {MASTER_PROMPT_TASKS.find((t) => t.task === selectedPromptTask)?.title}
+                    </div>
+                    <div className="setting-desc" style={{ marginTop: 4 }}>
+                      {MASTER_PROMPT_TASKS.find((t) => t.task === selectedPromptTask)?.description}
+                    </div>
+                  </div>
+                  <span
+                    className={`master-prompt-badge ${activeProfile.isDefault ? 'protected' : 'custom'}`}
+                  >
+                    {activeProfile.isDefault ? '🔒 Protected Default' : '✏️ Custom Profile'}
+                  </span>
+                </div>
+
+                {/* Profile Selector & Quick Actions */}
+                <div className="master-prompt-profile-toolbar">
+                  <div className="master-prompt-select-group">
+                    <label className="setting-desc" style={{ fontWeight: 600, color: '#94a3b8' }}>
+                      Active Profile:
+                    </label>
+                    <select
+                      className="setting-select"
+                      value={activeProfile.id}
+                      onChange={(e) => handleProfileSelect(e.target.value)}
+                    >
+                      {promptProfiles.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="master-prompt-actions-group">
+                    <button
+                      className="ai-btn-sm"
+                      onClick={handleDuplicateProfile}
+                      title="Duplicate this prompt into an editable custom copy"
+                    >
+                      📋 Duplicate / Fork
+                    </button>
+                    {!activeProfile.isDefault && (
+                      <button
+                        className="ai-btn-sm danger"
+                        onClick={handleDeletePrompt}
+                        title="Delete this custom prompt profile"
+                      >
+                        🗑️ Delete
+                      </button>
+                    )}
+                    <button
+                      className="ai-btn-sm"
+                      onClick={handleResetToDefault}
+                      title="Reset active prompt for this task back to default"
+                    >
+                      ↺ Reset to Default
+                    </button>
+                  </div>
+                </div>
+
+                {/* Protected Warning Notice */}
+                {activeProfile.isDefault && (
+                  <div className="master-prompt-protected-banner">
+                    <span className="banner-icon">ℹ️</span>
+                    <div>
+                      <strong>Built-in Master Prompt is protected:</strong> Defaults cannot be directly overwritten.
+                      When you edit any text or name below, SmartBoard Studio will automatically save your modifications
+                      to a custom working copy.
+                    </div>
+                  </div>
+                )}
+
+                {/* Editor Fields */}
+                <div className="master-prompt-editor-group">
+                  <div className="master-prompt-field">
+                    <label className="setting-label" style={{ fontSize: 13 }}>
+                      Profile Name
+                    </label>
+                    <input
+                      type="text"
+                      className="ai-text-input"
+                      value={editorName}
+                      onChange={(e) => handlePromptNameChange(e.target.value)}
+                      placeholder="e.g. My Custom Presentation Engine"
+                    />
+                  </div>
+
+                  <div className="master-prompt-field">
+                    <label className="setting-label" style={{ fontSize: 13 }}>
+                      Description (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      className="ai-text-input"
+                      value={editorDescription}
+                      onChange={(e) => setEditorDescription(e.target.value)}
+                      placeholder="Brief note about what this prompt customizes"
+                    />
+                  </div>
+
+                  <div className="master-prompt-field">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label className="setting-label" style={{ fontSize: 13 }}>
+                        Master System Prompt & Instructions
+                      </label>
+                      <span className="master-prompt-char-count">
+                        {editorText.split('\n').length} lines · {editorText.length} characters
+                      </span>
+                    </div>
+                    <textarea
+                      className="master-prompt-textarea"
+                      rows={14}
+                      value={editorText}
+                      onChange={(e) => handlePromptTextChange(e.target.value)}
+                      placeholder="Enter system prompt instructions, rules, and layout constraints..."
+                    />
+                  </div>
+
+                  <div className="master-prompt-save-row">
+                    <button className="ai-btn-sm primary" onClick={handleSavePrompt}>
+                      💾 Save & Activate Prompt
+                    </button>
+                  </div>
+
+                  {promptFeedback && (
+                    <div className={`ai-feedback-banner ${promptFeedback.type}`}>
+                      {promptFeedback.message}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
         </div>

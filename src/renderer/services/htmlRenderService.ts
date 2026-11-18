@@ -27,7 +27,9 @@ export function sanitizeHtmlForSvg(html: string): string {
     .replace(/&thinsp;/g, '&#8201;')
     .replace(/&ensp;/g, '&#8194;')
     .replace(/&emsp;/g, '&#8195;')
+    .replace(/&not;/g, '&#172;')
     .replace(/&times;/g, '&#215;')
+    .replace(/&divide;/g, '&#247;')
     .replace(/&minus;/g, '&#8722;')
     .replace(/&sdot;/g, '&#8901;')
     .replace(/&middot;/g, '&#183;')
@@ -38,6 +40,21 @@ export function sanitizeHtmlForSvg(html: string): string {
     .replace(/&ne;/g, '&#8800;')
     .replace(/&approx;/g, '&#8776;')
     .replace(/&infin;/g, '&#8734;')
+    .replace(/&and;/g, '&#8743;')
+    .replace(/&or;/g, '&#8744;')
+    .replace(/&cap;/g, '&#8745;')
+    .replace(/&cup;/g, '&#8746;')
+    .replace(/&sub;/g, '&#8834;')
+    .replace(/&sup;/g, '&#8835;')
+    .replace(/&isin;/g, '&#8712;')
+    .replace(/&exist;/g, '&#8707;')
+    .replace(/&forall;/g, '&#8704;')
+    .replace(/&oline;/g, '&#8254;')
+    .replace(/&macr;/g, '&#175;')
+    .replace(/&radic;/g, '&#8730;')
+    .replace(/&sim;/g, '&#8764;')
+    .replace(/&cong;/g, '&#8773;')
+    .replace(/&equiv;/g, '&#8801;')
     .replace(/&check;/g, '&#10003;')
     .replace(/&rarr;/g, '&#8594;')
     .replace(/&larr;/g, '&#8592;')
@@ -55,7 +72,15 @@ export function sanitizeHtmlForSvg(html: string): string {
     .replace(/<hr(?:\s*\/)?>/gi, '<hr />')
     .replace(/<img([^>]*?)(?<!\/)>/gi, '<img$1 />')
     .replace(/<input([^>]*?)(?<!\/)>/gi, '<input$1 />')
-    // 3. Convert inline LaTeX math like ($x$) or ($\bar{x}$) if present
+    // 3. Convert display and inline LaTeX math like ($$x$$) or ($x$) or ($\bar{x}$) if present
+    .replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
+      try {
+        const { html: mathHtml } = renderLatexHtml(math, true);
+        return mathHtml;
+      } catch {
+        return math;
+      }
+    })
     .replace(/\$([^\$\n]+?)\$/g, (_, math) => {
       try {
         const { html: mathHtml } = renderLatexHtml(math, false);
@@ -75,7 +100,7 @@ export function measureHtmlSize(
   htmlContent: string,
   fontSize: number,
   fontFamily: string,
-  maxWidth: number = 800
+  maxWidth: number = 3840
 ): { width: number; height: number } {
   if (!htmlContent || !htmlContent.trim()) {
     return { width: 240, height: 60 };
@@ -86,7 +111,7 @@ export function measureHtmlSize(
   if (cached) return cached;
 
   if (typeof document === 'undefined') {
-    return { width: Math.min(maxWidth, 600), height: 120 };
+    return { width: Math.min(maxWidth, 1800), height: 120 };
   }
 
   try {
@@ -108,7 +133,7 @@ export function measureHtmlSize(
     testEl.style.fontSize = `${Math.max(12, Math.round(fontSize))}px`;
     testEl.style.fontFamily = fontFamily || 'Segoe UI, sans-serif';
     testEl.style.lineHeight = '1.4';
-    testEl.style.padding = '8px';
+    testEl.style.padding = '0.5%';
     testEl.style.boxSizing = 'border-box';
     testEl.innerHTML = sanitizeHtmlForSvg(htmlContent);
 
@@ -124,7 +149,7 @@ export function measureHtmlSize(
     htmlSizeCache.set(cacheKey, measured);
     return measured;
   } catch {
-    return { width: Math.min(maxWidth, 600), height: 120 };
+    return { width: Math.min(maxWidth, 1800), height: 120 };
   }
 }
 
@@ -156,7 +181,7 @@ export function htmlToSvgDataUrl(
       /* ]]> */
     </style>
     <foreignObject x="0" y="0" width="${w}" height="${h}">
-      <div xmlns="http://www.w3.org/1999/xhtml" style="color: ${color}; font-family: ${fontFamily || 'Inter, system-ui, -apple-system, sans-serif'}; font-size: ${Math.round(fontSize)}px; line-height: ${lineHeight}; text-align: ${textAlign}; width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; padding: 4px;">
+      <div xmlns="http://www.w3.org/1999/xhtml" style="color: ${color}; font-family: ${fontFamily || 'Inter, system-ui, -apple-system, sans-serif'}; font-size: ${Math.round(fontSize)}px; line-height: ${lineHeight}; text-align: ${textAlign}; width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; padding: 0.5% !important;">
         ${innerHtml}
       </div>
     </foreignObject>
@@ -342,7 +367,20 @@ export function cleanMarkdownInHtml(html: string): string {
  * 2) Strips fixed CSS font-size declarations so board fontSize controls scale proportionally
  */
 export function normalizeGeneratedHtml(html: string): string {
-  return stripFixedFontSizesFromHtml(cleanMarkdownInHtml(html));
+  if (!html) return '';
+  // Convert stray entity artifacts into clean readable math symbols / spaces
+  const preCleaned = html
+    .replace(/&not;\s*([A-Za-z0-9])/g, '¬$1')
+    .replace(/&not;/g, '¬')
+    .replace(/&amp;not;\s*([A-Za-z0-9])/g, '¬$1')
+    .replace(/&amp;not;/g, '¬')
+    .replace(/&amp;nbsp;/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    // Strip artificial badge tags like [TOPIC], [INTERACTIVE], [SOLUTION]
+    .replace(/<(?:div|span)[^>]*>\s*(?:TOPIC|INTERACTIVE|SOLUTION|CATEGORY|PAGE\s*\d+|CHAPTER\s*\d+|LESSON\s*\d+)\s*<\/(?:div|span)>/gi, '')
+    // Strip max-width so text boxes freely expand to 100% of dragged width on any display up to 110 inches
+    .replace(/max-width\s*:\s*[^;"]*;?/gi, '');
+  return stripFixedFontSizesFromHtml(cleanMarkdownInHtml(preCleaned));
 }
 
 /**

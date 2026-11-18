@@ -259,7 +259,7 @@ export function DesktopAnnotationOverlay({ onClose, hidden }: DesktopAnnotationO
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        style={{ cursor: tool === 'eraser' ? 'cell' : tool === 'laser' ? 'crosshair' : 'crosshair' }}
+        style={{ cursor: 'default' }}
       />
 
       {/* Floating annotation toolbar */}

@@ -427,7 +427,7 @@
   position: absolute;
   inset: 0;
   z-index: 25;
-  cursor: crosshair;
+  cursor: default;
   background: rgba(15, 23, 42, 0.22);
   user-select: none;
   touch-action: none;

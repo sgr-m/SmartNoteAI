@@ -8,6 +8,9 @@ import { LessonDocument, Page, CanvasObject, StrokeObject, ShapeObject, TextObje
 import { isLatexSyntax, latexToSvgDataUrl } from './latexService';
 import { renderSubjectShape, isSubjectShape } from '../engine/subjectShapeRenderer';
 import { isGeometryInstrument, renderGeometryInstrument } from '../engine/geometryInstrumentRenderer';
+import { detectTextFormatMode } from './formatDetectionService';
+import { htmlToSvgDataUrl, measureHtmlSize } from './htmlRenderService';
+import { markdownToSvgDataUrl, measureMarkdownSize } from './markdownRenderService';
 
 export interface ExportRenderOptions {
   scale?: number; // 1 for normal, 2 for 300 DPI high-res
@@ -749,8 +752,8 @@ function renderShape(ctx: CanvasRenderingContext2D, shape: ShapeObject) {
 
 async function renderText(ctx: CanvasRenderingContext2D, textObj: TextObject) {
   ctx.save();
-  const centerX = textObj.x + textObj.width / 2;
-  const centerY = textObj.y + textObj.height / 2;
+  const centerX = textObj.x + (textObj.width || 200) / 2;
+  const centerY = textObj.y + (textObj.height || 50) / 2;
 
   if (textObj.rotation) {
     ctx.translate(centerX, centerY);
@@ -758,8 +761,78 @@ async function renderText(ctx: CanvasRenderingContext2D, textObj: TextObject) {
     ctx.translate(-centerX, -centerY);
   }
 
-  const isLatex = textObj.isLatex || isLatexSyntax(textObj.content);
-  if (isLatex) {
+  // Draw background box if background color is set
+  if (textObj.backgroundColor && textObj.backgroundColor !== 'transparent') {
+    const bgW = textObj.width || 800;
+    const bgH = textObj.height || 200;
+    const radius = textObj.borderRadius || 6;
+    ctx.save();
+    ctx.fillStyle = textObj.backgroundColor;
+    ctx.beginPath();
+    if (typeof (ctx as any).roundRect === 'function') {
+      (ctx as any).roundRect(textObj.x, textObj.y, bgW, bgH, radius);
+    } else {
+      ctx.rect(textObj.x, textObj.y, bgW, bgH);
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const mode = detectTextFormatMode(textObj.content || '', {
+    isHtml: textObj.isHtml,
+    isLatex: textObj.isLatex,
+    isMarkdown: textObj.isMarkdown,
+  });
+
+  // 1. HTML & CSS custom rendering
+  if (mode.isHtml) {
+    try {
+      const fontSize = textObj.fontSize || 24;
+      const fontFamily = textObj.fontFamily || 'Inter, system-ui, -apple-system, sans-serif';
+      const measured = measureHtmlSize(textObj.content, fontSize, fontFamily, Math.max(3840, (textObj.width || 800) * 1.2));
+      const targetW = textObj.width || Math.max(1200, measured.width);
+      const targetH = textObj.height || Math.max(48, measured.height);
+      const dataUrl = htmlToSvgDataUrl(
+        textObj.content,
+        textObj.color || '#ffffff',
+        fontSize,
+        fontFamily,
+        targetW,
+        targetH,
+        textObj.textAlign || 'left',
+        textObj.lineHeight || 1.4
+      );
+
+      await new Promise<void>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          ctx.drawImage(img, textObj.x, textObj.y, targetW, targetH);
+          resolve();
+        };
+        img.onerror = () => {
+          ctx.font = `${fontSize}px ${fontFamily}`;
+          ctx.fillStyle = textObj.color || '#ffffff';
+          const cleanPlain = textObj.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+          ctx.fillText(cleanPlain.slice(0, 90), textObj.x, textObj.y);
+          resolve();
+        };
+        img.src = dataUrl;
+        if (typeof (img as any).onload === 'function' && !(img as any).complete) {
+          setTimeout(() => {
+            try { (img as any).onload?.(); } catch {}
+            resolve();
+          }, 0);
+        }
+      });
+      ctx.restore();
+      return;
+    } catch {
+      // fallback to regular text
+    }
+  }
+
+  // 2. Pure LaTeX formulas
+  if (mode.isLatex) {
     try {
       const fontSize = textObj.fontSize || 32;
       const w = textObj.width || 200;
@@ -798,6 +871,53 @@ async function renderText(ctx: CanvasRenderingContext2D, textObj: TextObject) {
     }
   }
 
+  // 3. Markdown + mixed math formulas & tables
+  if (mode.isMarkdown) {
+    try {
+      const fontSize = textObj.fontSize || 36;
+      const fontFamily = textObj.fontFamily || 'Inter, -apple-system, sans-serif';
+      const measured = measureMarkdownSize(textObj.content, fontSize, fontFamily, Math.max(3840, (textObj.width || 800) * 1.2), textObj.lineHeight || 1.45, textObj.textAlign || 'left');
+      const targetW = textObj.width || measured.width;
+      const targetH = textObj.height || measured.height;
+      const dataUrl = markdownToSvgDataUrl(
+        textObj.content,
+        textObj.color || '#ffffff',
+        fontSize,
+        fontFamily,
+        targetW,
+        targetH,
+        textObj.textAlign || 'left',
+        textObj.lineHeight || 1.45
+      );
+
+      await new Promise<void>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          ctx.drawImage(img, textObj.x, textObj.y, targetW, targetH);
+          resolve();
+        };
+        img.onerror = () => {
+          ctx.font = `${fontSize}px ${fontFamily}`;
+          ctx.fillStyle = textObj.color || '#ffffff';
+          ctx.fillText(textObj.content.slice(0, 90), textObj.x, textObj.y);
+          resolve();
+        };
+        img.src = dataUrl;
+        if (typeof (img as any).onload === 'function' && !(img as any).complete) {
+          setTimeout(() => {
+            try { (img as any).onload?.(); } catch {}
+            resolve();
+          }, 0);
+        }
+      });
+      ctx.restore();
+      return;
+    } catch {
+      // fallback to regular text
+    }
+  }
+
+  // 4. Plain text fallback
   ctx.font = `${textObj.fontSize || 24}px ${textObj.fontFamily || 'Inter, sans-serif'}`;
   ctx.fillStyle = textObj.color || '#ffffff';
   ctx.textBaseline = 'top';
@@ -827,7 +947,26 @@ async function renderImage(ctx: CanvasRenderingContext2D, imgObj: ImageObject) {
         ctx.translate(-centerX, -centerY);
       }
 
-      ctx.drawImage(img, imgObj.x, imgObj.y, imgObj.width, imgObj.height);
+      let drawX = imgObj.x;
+      let drawY = imgObj.y;
+      let drawW = imgObj.width;
+      let drawH = imgObj.height;
+
+      if ((imgObj.isDiagram || dataUrl.startsWith('data:image/svg+xml')) && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const naturalAspect = img.naturalWidth / img.naturalHeight;
+        const boxAspect = imgObj.width / imgObj.height;
+        if (boxAspect > naturalAspect) {
+          drawH = imgObj.height;
+          drawW = imgObj.height * naturalAspect;
+          drawX = imgObj.x + (imgObj.width - drawW) / 2;
+        } else {
+          drawW = imgObj.width;
+          drawH = imgObj.width / naturalAspect;
+          drawY = imgObj.y + (imgObj.height - drawH) / 2;
+        }
+      }
+
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
       ctx.restore();
       resolve();
     };

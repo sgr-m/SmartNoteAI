@@ -7,6 +7,7 @@ import {
   normalizeSelectionRect,
   computeCropSourceRect,
 } from '../src/renderer/components/browser/browserUtils';
+import { safeLoadURL } from '../src/renderer/components/browser/WebBrowserModal';
 
 describe('browserUtils — multi-tab navigation & region capture helpers', () => {
   it('resolves explicit URLs, bare domains, and search queries cleanly', () => {
@@ -50,6 +51,33 @@ describe('browserUtils — multi-tab navigation & region capture helpers', () =>
       { width: 1500, height: 900 }
     );
     expect(crop).toEqual({ x: 150, y: 75, width: 300, height: 225 });
+  });
+
+  it('safeLoadURL handles unmounted/not-ready webview gracefully without throwing', () => {
+    let loadedUrl: string | null = null;
+    let listener: (() => void) | null = null;
+
+    const mockWebview = {
+      getWebContentsId: () => {
+        throw new Error('The WebView must be attached to the DOM');
+      },
+      addEventListener: (evt: string, cb: () => void) => {
+        if (evt === 'dom-ready') {
+          listener = cb;
+        }
+      },
+      removeEventListener: () => {},
+      loadURL: (url: string) => {
+        loadedUrl = url;
+      },
+    };
+
+    safeLoadURL(mockWebview, 'https://www.google.com/search?tbm=isch&q=test');
+    expect(loadedUrl).toBeNull(); // not called yet because not ready
+
+    // Now simulate dom-ready event
+    listener?.();
+    expect(loadedUrl).toBe('https://www.google.com/search?tbm=isch&q=test');
   });
 });
 

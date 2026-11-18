@@ -11,9 +11,9 @@
 }
 
 .settings-modal {
-  width: 90%;
-  max-width: 680px;
-  max-height: 85vh;
+  width: 92%;
+  max-width: 780px;
+  max-height: 88vh;
   background: #161b26;
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 14px;
@@ -309,4 +309,176 @@
   background: rgba(56, 189, 248, 0.12);
   border: 1px solid rgba(56, 189, 248, 0.3);
   color: #38bdf8;
+}
+
+/* ─── Master AI Prompts Section ────────────────────────────────────────── */
+
+.master-prompts-section {
+  gap: 14px;
+}
+
+.master-prompt-task-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.master-prompt-task-pill {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.master-prompt-task-pill:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.master-prompt-task-pill.active {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.2);
+}
+
+.task-pill-icon {
+  font-size: 14px;
+}
+
+.task-pill-title {
+  white-space: nowrap;
+}
+
+.master-prompt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.master-prompt-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.master-prompt-badge {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.master-prompt-badge.protected {
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.master-prompt-badge.custom {
+  background: rgba(74, 222, 128, 0.12);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.3);
+}
+
+.master-prompt-profile-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: rgba(15, 23, 42, 0.6);
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.master-prompt-select-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.master-prompt-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.master-prompt-protected-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 8px;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.master-prompt-protected-banner .banner-icon {
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.master-prompt-editor-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.master-prompt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.master-prompt-char-count {
+  font-size: 11px;
+  color: #64748b;
+  font-family: monospace;
+}
+
+.master-prompt-textarea {
+  background: #0b0f17;
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 12px;
+  font-family: 'Fira Code', 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  resize: vertical;
+  min-height: 220px;
+  outline: none;
+  transition: border-color 0.15s ease;
+  white-space: pre-wrap;
+}
+
+.master-prompt-textarea:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3);
+}
+
+.master-prompt-save-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
 }

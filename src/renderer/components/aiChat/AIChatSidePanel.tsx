@@ -31,6 +31,7 @@ import {
   sortGeminiModels,
 } from '../../../shared/geminiModelUtils';
 import katex from 'katex';
+import { getMasterPrompt } from '../../services/masterPromptService';
 import './AIChatSidePanel.css';
 
 export interface WebImageItem {
@@ -899,7 +900,8 @@ Reply briefly and warmly in 2-3 sentences asking what topic or lesson they would
       const webImageRule = webSearchEnabled
         ? `\n- Web Image Lookup: When the topic benefits from real-world educational photos, biological/anatomical illustrations, maps, historical artifacts, or when the user asks for images/pictures, include ONE tag on its own line at the end: [IMAGE_SEARCH: concise 2-5 word search query]. Do NOT invent fake image URLs.`
         : '';
-      systemPrompt = `You are SmartNoteAI Teaching Assistant, an intelligent pedagogical assistant built for interactive classroom whiteboard instruction.
+      const masterChatSystemPrompt = getMasterPrompt('aiChat');
+      systemPrompt = `${masterChatSystemPrompt ? `${masterChatSystemPrompt}\n\n` : ''}You are SmartNoteAI Teaching Assistant, an intelligent pedagogical assistant built for interactive classroom whiteboard instruction.
 The app name is SmartNoteAI.
 ${topicLine}${subjectLine}User Query: "${rawText}"
 

@@ -198,8 +198,6 @@
 /* 2. Right-Side Typography & Formula Toolbar */
 .board-typography-sidebar {
   position: absolute;
-  right: 20px;
-  top: 74px;
   width: 320px;
   max-height: calc(100vh - 150px);
   overflow-y: auto;
@@ -214,7 +212,6 @@
   flex-direction: column;
   gap: 14px;
   z-index: 130;
-  animation: sidebarSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }

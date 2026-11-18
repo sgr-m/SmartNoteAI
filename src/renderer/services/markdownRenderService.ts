@@ -16,6 +16,7 @@
 
 import katex from 'katex';
 import { KATEX_SVG_CSS } from './katexStyles';
+import { detectTableStyle, getTableStyleTheme } from './tableStylesService';
 
 const markdownImageCache = new Map<string, HTMLImageElement>();
 const markdownSizeCache = new Map<string, { width: number; height: number }>();
@@ -132,8 +133,11 @@ export function renderInlineMarkdownAndLatex(line: string): string {
 /**
  * Converts a Markdown document (with mixed LaTeX) into standard styled HTML
  */
-export function markdownToHtml(rawMarkdown: string): string {
+export function markdownToHtml(rawMarkdown: string, customStyleId?: string): string {
   if (!rawMarkdown || !rawMarkdown.trim()) return '';
+
+  const tableThemeId = customStyleId || detectTableStyle(rawMarkdown);
+  const tableTheme = getTableStyleTheme(tableThemeId);
 
   const lines = rawMarkdown.split('\n');
   const htmlParts: string[] = [];
@@ -155,7 +159,7 @@ export function markdownToHtml(rawMarkdown: string): string {
 
   const flushTable = () => {
     if (inTable && tableBuffer.length > 0) {
-      let tHtml = '<table style="width: 100%; border-collapse: collapse; margin: 10px 0; border: 1.5px solid rgba(255,255,255,0.18); border-radius: 6px; overflow: hidden;">';
+      let tHtml = `<table style="width: 100%; border-collapse: collapse; margin: 12px 0; border: 1.5px solid ${tableTheme.borderColor}; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.25);">`;
       tableBuffer.forEach((tRow, rIdx) => {
         const cells = tRow.split('|').map((c) => c.trim()).filter((_, idx, arr) => idx > 0 && idx < arr.length - 1);
         if (cells.length === 0) return;
@@ -166,13 +170,13 @@ export function markdownToHtml(rawMarkdown: string): string {
         const tag = isHeader ? 'th' : 'td';
         const isTotals = !isHeader && cells.some((c) => /\b(totals?|sum|average)\b/i.test(c));
         const bg = isHeader
-          ? 'background: rgba(19, 78, 74, 0.75); color: #f8fafc; font-weight: 700;'
+          ? `${tableTheme.headerBg} color: ${tableTheme.headerColor}; font-weight: 700;`
           : isTotals
-          ? 'background: rgba(255, 255, 255, 0.08); font-weight: 700; border-top: 2px solid rgba(255, 255, 255, 0.3);'
-          : (rIdx % 2 === 0 ? 'background: rgba(255, 255, 255, 0.03);' : 'background: transparent;');
+          ? `${tableTheme.totalsBg} font-weight: 700; ${tableTheme.totalsBorderTop ? `border-top: ${tableTheme.totalsBorderTop};` : ''} color: ${tableTheme.totalsColor};`
+          : (rIdx % 2 === 0 ? tableTheme.rowEvenBg : tableTheme.rowOddBg);
         tHtml += `<tr style="${bg}">`;
         for (const cell of cells) {
-          tHtml += `<${tag} style="padding: 9px 16px; border: 1px solid rgba(255,255,255,0.14); text-align: left; font-size: 0.96em;">${renderInlineMarkdownAndLatex(cell)}</${tag}>`;
+          tHtml += `<${tag} style="padding: ${tableTheme.cellPadding || '10px 16px'}; border: 1px solid ${tableTheme.borderColor}; text-align: left; font-size: 0.96em;">${renderInlineMarkdownAndLatex(cell)}</${tag}>`;
         }
         tHtml += '</tr>';
       });
@@ -355,7 +359,7 @@ export function measureMarkdownSize(
   markdownContent: string,
   fontSize: number = 36,
   fontFamily: string = 'Inter, -apple-system, sans-serif',
-  maxWidth: number = 840,
+  maxWidth: number = 3840,
   lineHeight: number = 1.45,
   textAlign: 'left' | 'center' | 'right' = 'left'
 ): { width: number; height: number } {
@@ -370,7 +374,7 @@ export function measureMarkdownSize(
   if (typeof document === 'undefined') {
     const lines = markdownContent.split('\n');
     return {
-      width: Math.min(maxWidth, 720),
+      width: Math.min(maxWidth, 1800),
       height: Math.max(80, lines.length * (fontSize * (lineHeight || 1.45)) + 30),
     };
   }
@@ -395,7 +399,7 @@ export function measureMarkdownSize(
     testEl.style.fontFamily = fontFamily || 'Inter, -apple-system, sans-serif';
     testEl.style.lineHeight = `${lineHeight || 1.45}`;
     testEl.style.textAlign = textAlign || 'left';
-    testEl.style.padding = '12px 16px';
+    testEl.style.padding = '0.5%';
     testEl.style.boxSizing = 'border-box';
     testEl.innerHTML = markdownToHtml(markdownContent);
 
@@ -404,14 +408,14 @@ export function measureMarkdownSize(
     measureDiv.removeChild(testEl);
 
     const measured = {
-      width: Math.max(200, Math.min(maxWidth, Math.ceil(rect.width) + 28)),
+      width: Math.max(200, Math.min(maxWidth, Math.ceil(rect.width) + 32)),
       height: Math.max(60, Math.ceil(rect.height) + 24),
     };
 
     markdownSizeCache.set(cacheKey, measured);
     return measured;
   } catch {
-    return { width: Math.min(maxWidth, 720), height: 160 };
+    return { width: Math.min(maxWidth, 1800), height: 160 };
   }
 }
 
@@ -480,7 +484,7 @@ export function markdownToSvgDataUrl(
         height: 100%;
         box-sizing: border-box;
         overflow: hidden;
-        padding: 8px 12px;
+        padding: 0.5% !important;
         word-wrap: break-word;
       }
       .md-container p {

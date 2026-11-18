@@ -7,6 +7,7 @@ import { useAppContext } from '../context/AppContext';
 import { DrawingEngine } from '../engine/DrawingEngine';
 import {
   StrokeObject,
+  Page,
   ShapeObject,
   TextObject,
   ImageObject,
@@ -86,6 +87,14 @@ import { VectorDiagramModal } from './vectorDiagram/VectorDiagramModal';
 import { renderDiagramToSvg, diagramSvgToDataUrl } from '../services/vectorDiagramService';
 import { enhanceIndividualTextWithAI } from '../services/boardEnhanceService';
 import { detectTextFormatMode } from '../services/formatDetectionService';
+import { autoNamePresentationIfUntitled, isUntitledLesson } from '../services/autoTitleService';
+import {
+  TABLE_STYLES,
+  TableStyleTheme,
+  isTableContent,
+  detectTableStyle,
+  applyTableStyleToMarkdown,
+} from '../services/tableStylesService';
 import { v4 as uuidv4 } from 'uuid';
 import './WhiteboardCanvas.css';
 
@@ -104,6 +113,95 @@ export interface WhiteboardCanvasProps {
   isAIChatOpen?: boolean;
   onAskAI?: (text: string) => void;
   onEnhanceBoard?: () => void;
+}
+
+/**
+ * Samples pixel color from committed or background canvas at document coordinates (docX, docY).
+ */
+function sampleCanvasPixel(
+  committedCanvas: HTMLCanvasElement | null,
+  bgCanvas: HTMLCanvasElement | null,
+  docX: number,
+  docY: number,
+  panX: number,
+  panY: number,
+  zoom: number
+): string | null {
+  const screenX = Math.round((docX + panX) * zoom);
+  const screenY = Math.round((docY + panY) * zoom);
+
+  // Try committed canvas first for shapes, cards, or containers
+  if (committedCanvas && screenX >= 0 && screenY >= 0 && screenX < committedCanvas.width && screenY < committedCanvas.height) {
+    try {
+      const ctx = committedCanvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        const pixel = ctx.getImageData(screenX, screenY, 1, 1).data;
+        if (pixel[3] > 40) {
+          return `#${((1 << 24) + (pixel[0] << 16) + (pixel[1] << 8) + pixel[2]).toString(16).slice(1)}`;
+        }
+      }
+    } catch {}
+  }
+
+  // Try background canvas
+  if (bgCanvas && screenX >= 0 && screenY >= 0 && screenX < bgCanvas.width && screenY < bgCanvas.height) {
+    try {
+      const ctx = bgCanvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        const pixel = ctx.getImageData(screenX, screenY, 1, 1).data;
+        if (pixel[3] > 40) {
+          return `#${((1 << 24) + (pixel[0] << 16) + (pixel[1] << 8) + pixel[2]).toString(16).slice(1)}`;
+        }
+      }
+    } catch {}
+  }
+
+  return null;
+}
+
+/**
+ * Determines the background color of the center of the holder where the text appears.
+ */
+function getHolderBgColorAtPoint(
+  page: Page | null | undefined,
+  targetObj: TextObject,
+  committedCanvas: HTMLCanvasElement | null,
+  bgCanvas: HTMLCanvasElement | null,
+  panX: number,
+  panY: number,
+  zoom: number
+): string {
+  const cx = targetObj.x + (targetObj.width || 400) / 2;
+  const cy = targetObj.y + (targetObj.height || 60) / 2;
+
+  // 1. Inspect objects on page beneath targetObj
+  if (page && Array.isArray(page.objects)) {
+    const targetIdx = page.objects.findIndex((o: any) => o.id === targetObj.id);
+    const searchLimit = targetIdx >= 0 ? targetIdx : page.objects.length;
+    for (let i = searchLimit - 1; i >= 0; i--) {
+      const obj = page.objects[i];
+      if (!obj) continue;
+      const ox = (obj as any).x ?? 0;
+      const oy = (obj as any).y ?? 0;
+      const ow = (obj as any).width ?? 0;
+      const oh = (obj as any).height ?? 0;
+      if (ow > 0 && oh > 0 && cx >= ox && cx <= ox + ow && cy >= oy && cy <= oy + oh) {
+        const fill = (obj as any).fillColor || (obj as any).backgroundColor || (obj as any).color;
+        if (fill && typeof fill === 'string' && fill !== 'transparent' && !fill.includes('rgba(0,0,0,0)')) {
+          return fill;
+        }
+      }
+    }
+  }
+
+  // 2. Try sampling pixel from rendered canvas layers
+  const sampled = sampleCanvasPixel(committedCanvas, bgCanvas, cx, cy, panX, panY, zoom);
+  if (sampled) {
+    return sampled;
+  }
+
+  // 3. Fall back to current slide background color
+  return page?.background?.color || '#1b4332';
 }
 
 export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElement {
@@ -150,10 +248,13 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
   const [textModalPos, setTextModalPos] = useState<Point | null>(null);
   const [editingTextObj, setEditingTextObj] = useState<TextObject | null>(null);
   const [isEnhancingSelectedText, setIsEnhancingSelectedText] = useState(false);
+  const [isTableStylesOpen, setIsTableStylesOpen] = useState(false);
+  const originalTableContentRef = useRef<string | null>(null);
   const [editingDiagramObj, setEditingDiagramObj] = useState<ImageObject | null>(null);
   const [showAddToResourceModal, setShowAddToResourceModal] = useState(false);
   const [resourceObjectToSave, setResourceObjectToSave] = useState<CanvasObject | null>(null);
   const [isZoomMenuOpen, setIsZoomMenuOpen] = useState(false);
+  const autoNameTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Subject Shape Interactive Edit Modals
   const [editingAngleShape, setEditingAngleShape] = useState<ShapeObject | null>(null);
@@ -2127,6 +2228,16 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     setTextModalPos(null);
     setEditingTextObj(null);
     setActiveTool('select');
+
+    // Debounce auto-naming from slide headings if currently untitled
+    if (isUntitledLesson(docState.lesson?.meta?.title)) {
+      if (autoNameTimerRef.current) clearTimeout(autoNameTimerRef.current);
+      autoNameTimerRef.current = setTimeout(() => {
+        autoNamePresentationIfUntitled(docState.lesson, docDispatch, {
+          setToast: setToastMessage,
+        }).catch(() => {});
+      }, 1500);
+    }
   };
 
   // ─── Individual AI Text Enhancement ─────────────────────────────────────────
@@ -2141,7 +2252,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
 
     let nextWidth = t.width;
     let nextHeight = t.height;
-    const maxW = Math.max(480, t.width || 900, 1760);
+    const maxW = Math.max(3840, (t.width || 900) * 1.2);
 
     if (mode.isHtml) {
       const measured = measureHtmlSize(
@@ -2150,11 +2261,11 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         t.fontFamily || 'Inter, system-ui, -apple-system, sans-serif',
         maxW
       );
-      nextWidth = Math.max(160, Math.min(1800, measured.width));
+      nextWidth = t.width || Math.max(160, measured.width);
       nextHeight = Math.max(48, measured.height);
     } else if (mode.isLatex) {
       const measured = measureLatexSize(t.content, newSize);
-      nextWidth = Math.max(30, Math.min(1800, measured.width));
+      nextWidth = t.width || Math.max(30, measured.width);
       nextHeight = Math.max(24, measured.height);
     } else if (mode.isMarkdown) {
       const measured = measureMarkdownSize(
@@ -2163,7 +2274,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         t.fontFamily || 'Inter, system-ui, -apple-system, sans-serif',
         maxW
       );
-      nextWidth = Math.max(160, Math.min(1800, measured.width));
+      nextWidth = t.width || Math.max(160, measured.width);
       nextHeight = Math.max(44, measured.height);
     }
 
@@ -2184,14 +2295,28 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     setIsEnhancingSelectedText(true);
     try {
       const page = currentPageRef.current;
-      const currentBg = page?.background?.color || '#142d22';
+      const currentBg = page?.background?.color || '#1b4332';
       const pageIndex = currentPageIndexRef.current;
+      const displayWidth = containerRef.current?.clientWidth || window.innerWidth || page?.width || 1920;
+
+      // Detect background color of the center of the holder where text appears
+      const holderBg = getHolderBgColorAtPoint(
+        page,
+        textObj,
+        committedCanvasRef.current,
+        bgCanvasRef.current,
+        toolState.panX,
+        toolState.panY,
+        toolState.zoom
+      );
 
       const result = await enhanceIndividualTextWithAI({
         textObj,
         canvasWidth: page?.width || 1920,
         canvasHeight: page?.height || 1080,
+        displayWidth: Math.round(displayWidth),
         backgroundColor: currentBg,
+        holderBgColor: holderBg,
         slideTitle: docState.lesson?.meta?.title || 'Lesson',
         subject: docState.lesson?.meta?.subject,
       });
@@ -2213,6 +2338,11 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         });
         engineRef.current?.requestActiveRender();
         engineRef.current?.requestCommittedRender();
+
+        // Auto-name presentation from slide headings if currently untitled
+        autoNamePresentationIfUntitled(docState.lesson, docDispatch, {
+          setToast: setToastMessage,
+        }).catch((err) => console.warn('Auto-name error:', err));
       }
     } catch (err) {
       console.error('Failed to enhance selected text with AI:', err);
@@ -2220,6 +2350,48 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       setIsEnhancingSelectedText(false);
     }
   };
+
+  const handleTableStyleHover = useCallback((t: TextObject, styleId: string) => {
+    if (originalTableContentRef.current === null) {
+      originalTableContentRef.current = t.content;
+    }
+    const previewContent = applyTableStyleToMarkdown(originalTableContentRef.current, styleId);
+    const updated: TextObject = { ...t, content: previewContent };
+    docDispatch({ type: 'UPDATE_OBJECT', pageIndex: currentPageIndexRef.current, object: updated });
+    setSelectedObject(updated);
+    engineRef.current?.requestActiveRender();
+    engineRef.current?.requestCommittedRender();
+  }, [docDispatch]);
+
+  const handleTableStyleLeave = useCallback(() => {
+    const t = selectedObject as TextObject;
+    if (t && originalTableContentRef.current !== null && t.content !== originalTableContentRef.current) {
+      const restored = { ...t, content: originalTableContentRef.current };
+      docDispatch({ type: 'UPDATE_OBJECT', pageIndex: currentPageIndexRef.current, object: restored });
+      setSelectedObject(restored);
+      engineRef.current?.requestActiveRender();
+      engineRef.current?.requestCommittedRender();
+    }
+  }, [docDispatch, selectedObject]);
+
+  const handleApplyTableStyle = useCallback((t: TextObject, styleId: string) => {
+    const baseContent = originalTableContentRef.current || t.content;
+    const styledContent = applyTableStyleToMarkdown(baseContent, styleId);
+    const updated: TextObject = { ...t, content: styledContent };
+    docDispatch({ type: 'UPDATE_OBJECT', pageIndex: currentPageIndexRef.current, object: updated });
+    setSelectedObject(updated);
+    originalTableContentRef.current = null;
+    setIsTableStylesOpen(false);
+    engineRef.current?.requestActiveRender();
+    engineRef.current?.requestCommittedRender();
+  }, [docDispatch]);
+
+  useEffect(() => {
+    if (!selectedObject || selectedObject.type !== 'text') {
+      setIsTableStylesOpen(false);
+      originalTableContentRef.current = null;
+    }
+  }, [selectedObject]);
 
 
 
@@ -2476,17 +2648,10 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
           style={{
             touchAction: 'none',
             cursor:
-              toolState.activeTool === 'eraser'
-                ? 'cell'
-                : toolState.activeTool === 'pan'
+              toolState.activeTool === 'pan'
                 ? 'grab'
                 : toolState.activeTool === 'text'
                 ? 'text'
-                : toolState.activeTool === 'pen' ||
-                  toolState.activeTool === 'highlighter' ||
-                  toolState.activeTool === 'shape' ||
-                  toolState.activeTool === 'line'
-                ? 'crosshair'
                 : 'default',
           }}
         />
@@ -2558,6 +2723,82 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
             </svg>
             <span>Edit {((selectedObject as TextObject).isLatex && isPureLatexFormula((selectedObject as TextObject).content)) ? 'Formula' : 'Text'}</span>
           </button>
+
+          {/* Quick "🎨 Styles" Table Format Menu (Only displayed when selected text contains a Markdown Table) */}
+          {isTableContent((selectedObject as TextObject).content) && (
+            <div
+              className="table-styles-menu-wrapper"
+              style={{ position: 'relative' }}
+              onMouseLeave={handleTableStyleLeave}
+            >
+              <button
+                type="button"
+                className={`quick-table-styles-btn ${isTableStylesOpen ? 'active' : ''}`}
+                title="Table Styles & Themes — Select layout, header gradients, and colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const t = selectedObject as TextObject;
+                  if (!isTableStylesOpen) {
+                    originalTableContentRef.current = t.content;
+                    setIsTableStylesOpen(true);
+                  } else {
+                    if (originalTableContentRef.current !== null && originalTableContentRef.current !== t.content) {
+                      const restored = { ...t, content: originalTableContentRef.current };
+                      docDispatch({ type: 'UPDATE_OBJECT', pageIndex: currentPageIndexRef.current, object: restored });
+                      setSelectedObject(restored);
+                      engineRef.current?.requestActiveRender();
+                      engineRef.current?.requestCommittedRender();
+                    }
+                    originalTableContentRef.current = null;
+                    setIsTableStylesOpen(false);
+                  }
+                }}
+              >
+                <span>🎨</span>
+                <span>Styles</span>
+              </button>
+
+              {isTableStylesOpen && (
+                <div
+                  className="table-styles-dropdown-menu"
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <div style={{ padding: '4px 6px 6px 6px', borderBottom: '1px solid rgba(255,255,255,0.1)', marginBottom: '4px' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      Table Color Styles
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                      Hover to live preview, click to apply
+                    </div>
+                  </div>
+
+                  {TABLE_STYLES.map((style) => {
+                    const t = selectedObject as TextObject;
+                    const isCurrent = detectTableStyle(t.content) === style.id;
+                    return (
+                      <div
+                        key={style.id}
+                        className={`table-style-option-item ${isCurrent ? 'selected' : ''}`}
+                        onMouseEnter={() => handleTableStyleHover(t, style.id)}
+                        onClick={() => handleApplyTableStyle(t, style.id)}
+                      >
+                        <div className="table-style-swatch">
+                          <div className="table-style-swatch-header" style={{ background: style.swatchHeader }} />
+                          <div className="table-style-swatch-body" style={{ background: style.swatchRow }} />
+                        </div>
+                        <div className="table-style-info">
+                          <div className="table-style-name">{style.name}</div>
+                          <div className="table-style-desc">{style.description}</div>
+                        </div>
+                        {isCurrent && <span className="table-style-check">✓</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Quick "✨ Enhance" button on selected textbox */}
           <button

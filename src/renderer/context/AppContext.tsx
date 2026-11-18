@@ -1430,6 +1430,22 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
           if (child.type === 'text') {
             return { ...child, color };
           }
+          if (child.type === 'image' && (child as ImageObject).isDiagram && (child as ImageObject).diagramCode) {
+            const imgChild = child as ImageObject;
+            import('../services/vectorDiagramService').then(({ renderDiagramToSvg, diagramSvgToDataUrl }) => {
+              renderDiagramToSvg(imgChild.diagramCode!, imgChild.diagramType as any, color)
+                .then((res) => {
+                  const dataUrl = diagramSvgToDataUrl(res.svg);
+                  docDispatch({
+                    type: 'UPDATE_OBJECT',
+                    pageIndex,
+                    object: { ...imgChild, dataUrl, diagramColor: color },
+                  });
+                })
+                .catch(() => {});
+            });
+            return { ...imgChild, diagramColor: color };
+          }
           return child;
         });
         const updatedGroup: GroupObject = { ...grp, objects: updatedChildren };
@@ -1459,6 +1475,21 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         updated = { ...obj, strokeColor: color, fillColor: color };
       } else if (obj.type === 'text') {
         updated = { ...obj, color };
+      } else if (obj.type === 'image') {
+        const img = obj as ImageObject;
+        if (img.isDiagram && img.diagramCode) {
+          import('../services/vectorDiagramService').then(({ renderDiagramToSvg, diagramSvgToDataUrl }) => {
+            renderDiagramToSvg(img.diagramCode!, img.diagramType as any, color)
+              .then((res) => {
+                const dataUrl = diagramSvgToDataUrl(res.svg);
+                const recolored: ImageObject = { ...img, dataUrl, diagramColor: color };
+                docDispatch({ type: 'UPDATE_OBJECT', pageIndex, object: recolored });
+                setSelectedObject(recolored);
+              })
+              .catch((err) => console.error('Failed to recolor diagram in setObjectColor:', err));
+          });
+        }
+        updated = { ...img, diagramColor: color };
       } else {
         updated = { ...obj };
       }

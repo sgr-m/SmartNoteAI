@@ -53,6 +53,7 @@ import { detectTextFormatMode } from '../services/formatDetectionService';
 import { createImageObject, sanitizeSvg } from '../services/documentImportService';
 import { isTypingOrInputFocused } from '../utils/keyboardUtils';
 import { enhanceSlideContent, enhanceSlideContentWithAI } from '../services/boardEnhanceService';
+import { autoNamePresentationIfUntitled, isUntitledLesson } from '../services/autoTitleService';
 import { deserializeLesson } from '../store/documentStore';
 import { v4 as uuidv4 } from 'uuid';
 import { useAppContext } from '../context/AppContext';
@@ -194,14 +195,58 @@ export function Shell(): React.ReactElement {
     } catch {}
   }, []);
 
+  // Keep OS document.title in sync with active lesson title
+  useEffect(() => {
+    const rawTitle = docState.lesson?.meta?.title || 'Untitled Lesson';
+    if (typeof document !== 'undefined') {
+      document.title = `${rawTitle} - SmartNoteAI`;
+    }
+  }, [docState.lesson?.meta?.title]);
+
+  const [isRefreshingTitle, setIsRefreshingTitle] = useState(false);
+
+  const handleRefreshTitle = useCallback(async () => {
+    if (!docState.lesson) return;
+    setIsRefreshingTitle(true);
+    setToastMessage('✨ Generating AI topic title from slides...');
+    try {
+      const newTitle = await autoNamePresentationIfUntitled(docState.lesson, docDispatch, {
+        force: true,
+        setToast: setToastMessage,
+      });
+      if (newTitle) {
+        setToastMessage(`✓ Updated Title: "${newTitle}"`);
+      } else {
+        setToastMessage('Add heading text to slides to auto-generate title');
+      }
+    } catch (err) {
+      console.warn('Refresh title error:', err);
+    } finally {
+      setIsRefreshingTitle(false);
+    }
+  }, [docState.lesson, docDispatch, setToastMessage]);
+
   const handleToggleAIChat = useCallback(() => {
-    setShowAIChat((prev) => !prev);
-  }, []);
+    setShowAIChat((prev) => {
+      const willOpen = !prev;
+      if (willOpen && isUntitledLesson(docState.lesson?.meta?.title)) {
+        autoNamePresentationIfUntitled(docState.lesson, docDispatch, {
+          setToast: setToastMessage,
+        }).catch(() => {});
+      }
+      return willOpen;
+    });
+  }, [docState.lesson, docDispatch, setToastMessage]);
 
   const handleAskAI = useCallback((text: string) => {
     setShowAIChat(true);
     setAskAiInitialQuery(text);
-  }, []);
+    if (isUntitledLesson(docState.lesson?.meta?.title)) {
+      autoNamePresentationIfUntitled(docState.lesson, docDispatch, {
+        setToast: setToastMessage,
+      }).catch(() => {});
+    }
+  }, [docState.lesson, docDispatch, setToastMessage]);
 
   // Window event listener for canvas quick Ask AI buttons
   useEffect(() => {
@@ -299,6 +344,11 @@ export function Shell(): React.ReactElement {
 
       setAiEnhanceStepText('🎉 Slide Beautifully Enhanced & Aligned!');
       setToastMessage(enhanceRes.message);
+
+      // Auto-name presentation from slide headings if currently untitled
+      autoNamePresentationIfUntitled(docState.lesson, docDispatch, {
+        setToast: setToastMessage,
+      }).catch((err) => console.warn('Auto-name error:', err));
     } catch (err) {
       console.error('AI Enhance Slide error:', err);
       setToastMessage('Failed to enhance slide. Please try again.');
@@ -914,7 +964,12 @@ export function Shell(): React.ReactElement {
       onDrop={handleDrop}
     >
       {!isPresentationMode && (
-        <TitleBar title={docState.lesson.meta.title} isDirty={docState.isDirty} />
+        <TitleBar
+          title={docState.lesson.meta.title}
+          isDirty={docState.isDirty}
+          onRefreshTitle={handleRefreshTitle}
+          isRefreshingTitle={isRefreshingTitle}
+        />
       )}
 
       <div className="shell-body">

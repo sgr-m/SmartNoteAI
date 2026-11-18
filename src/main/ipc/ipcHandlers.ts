@@ -47,6 +47,7 @@ function getGeminiDiscoveredModelsCache(endpoint: string, apiKey: string): strin
 
 // ─── Desktop Annotation Overlay Window ──────────────────────────────────────
 let annotationWindow: BrowserWindow | null = null;
+let typographyWindow: BrowserWindow | null = null;
 let wasFullScreenBeforeDesktop = false;
 let wasMaximizedBeforeDesktop = false;
 
@@ -247,12 +248,14 @@ export function setupIpcHandlers(services: Services): void {
     return fileService.listDirectory(dirPath);
   });
 
-  ipcMain.handle('file:openDialog', async (_e, options) => {
-    return fileService.showOpenDialog(options);
+  ipcMain.handle('file:openDialog', async (e, options) => {
+    const parentWin = BrowserWindow.fromWebContents(e.sender) || services.getMainWindow?.();
+    return fileService.showOpenDialog(options, parentWin);
   });
 
-  ipcMain.handle('file:saveDialog', async (_e, options) => {
-    return fileService.showSaveDialog(options);
+  ipcMain.handle('file:saveDialog', async (e, options) => {
+    const parentWin = BrowserWindow.fromWebContents(e.sender) || services.getMainWindow?.();
+    return fileService.showSaveDialog(options, parentWin);
   });
 
   ipcMain.handle('file:openInExplorer', async (_e, dirPath: string) => {
@@ -619,6 +622,93 @@ export function setupIpcHandlers(services: Services): void {
   ipcMain.handle('annotation:clear', async () => {
     if (annotationWindow && !annotationWindow.isDestroyed()) {
       annotationWindow.webContents.send('annotation:doClear');
+    }
+    return true;
+  });
+
+  // ─── Floating Typography & Math Window (Movable Across Multiple Displays) ────
+  const openTypographyWindow = async (targetDisplayId?: number, initialBounds?: { x?: number; y?: number }) => {
+    if (typographyWindow && !typographyWindow.isDestroyed()) {
+      typographyWindow.show();
+      typographyWindow.focus();
+      if (targetDisplayId) {
+        const targetDisplay = screen.getAllDisplays().find((d) => d.id === targetDisplayId);
+        if (targetDisplay) {
+          typographyWindow.setPosition(targetDisplay.bounds.x + 40, targetDisplay.bounds.y + 60);
+        }
+      }
+      return typographyWindow.id;
+    }
+
+    const allDisplays = screen.getAllDisplays();
+    const display = targetDisplayId ? allDisplays.find((d) => d.id === targetDisplayId) || screen.getPrimaryDisplay() : screen.getPrimaryDisplay();
+    const { bounds } = display;
+    const winW = 340;
+    const winH = 760;
+    const winX = initialBounds?.x !== undefined ? initialBounds.x : bounds.x + bounds.width - winW - 30;
+    const winY = initialBounds?.y !== undefined ? initialBounds.y : bounds.y + 60;
+
+    typographyWindow = new BrowserWindow({
+      x: winX,
+      y: winY,
+      width: winW,
+      height: winH,
+      minWidth: 300,
+      minHeight: 480,
+      frame: true,
+      transparent: false,
+      alwaysOnTop: true,
+      resizable: true,
+      title: 'Typography & Math - SmartBoard',
+      icon: getAppIcon(),
+      backgroundColor: '#0f172a',
+      webPreferences: {
+        preload: getPreloadPath(),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    });
+
+    const isDev = !app.isPackaged;
+    const fallbackFile = `file://${getRendererHtmlPath()}`;
+    const callerWin = services.getMainWindow?.();
+    const callerUrl = callerWin && !callerWin.isDestroyed() ? callerWin.webContents.getURL() : null;
+    const activeUrl = callerUrl || (isDev ? 'http://localhost:5173' : fallbackFile);
+    const baseUrl = activeUrl.split('#')[0].split('?')[0];
+    const typoUrl = `${baseUrl}?window=typography#window=typography`;
+
+    await typographyWindow.loadURL(typoUrl);
+
+    typographyWindow.on('closed', () => {
+      typographyWindow = null;
+    });
+
+    return typographyWindow.id;
+  };
+
+  ipcMain.handle('typography:openWindow', async (_e, options?: { targetDisplayId?: number; x?: number; y?: number }) => {
+    return openTypographyWindow(options?.targetDisplayId, { x: options?.x, y: options?.y });
+  });
+
+  ipcMain.handle('typography:closeWindow', async () => {
+    if (typographyWindow && !typographyWindow.isDestroyed()) {
+      typographyWindow.close();
+      typographyWindow = null;
+    }
+    return true;
+  });
+
+  ipcMain.handle('typography:moveWindow', async (_e, options?: { targetDisplayId?: number; x?: number; y?: number }) => {
+    if (typographyWindow && !typographyWindow.isDestroyed()) {
+      if (options?.targetDisplayId) {
+        const targetDisplay = screen.getAllDisplays().find((d) => d.id === options.targetDisplayId);
+        if (targetDisplay) {
+          typographyWindow.setPosition(targetDisplay.bounds.x + 40, targetDisplay.bounds.y + 60);
+        }
+      } else if (options?.x !== undefined && options?.y !== undefined) {
+        typographyWindow.setPosition(options.x, options.y);
+      }
     }
     return true;
   });
@@ -1707,38 +1797,100 @@ async function searchEducationalImagesOnWeb(
   };
 
   try {
-    // 1. Wikipedia article pageimages (usually crisp diagrams & topic hero visuals)
+    // 1. Primary: High-accuracy Web Image Search (indexes Google/Web diagrams, lecture slides, truth tables & tutorials)
     try {
-      const wikiApi = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
-        cleanQuery
-      )}&gsrlimit=5&prop=pageimages|info&piprop=thumbnail|original&pithumbsize=640&inprop=url&format=json`;
-      const wikiRes = await fetch(wikiApi, {
-        headers: { 'User-Agent': 'SmartNoteAI/1.0 (Educational Whiteboard)' },
-        signal: controller.signal,
-      });
-      if (wikiRes.ok) {
-        const wikiJson = (await wikiRes.json()) as any;
-        const pages = wikiJson?.query?.pages ? Object.values(wikiJson.query.pages) : [];
-        for (const p of pages as any[]) {
-          const orig = p?.original?.source as string | undefined;
-          const thumb = (p?.thumbnail?.source as string | undefined) || orig;
-          if (!orig || !thumb) continue;
-          if (!supportedImageRe.test(orig) && !orig.includes('upload.wikimedia.org')) continue;
-          pushUnique({
-            title: String(p?.title || cleanQuery),
-            imageUrl: orig,
-            thumbUrl: thumb,
-            pageUrl: String(p?.fullurl || orig),
-            source: 'Wikipedia',
-          });
-          if (results.length >= limit) break;
+      const ddgHomeRes = await fetch(
+        `https://duckduckgo.com/?q=${encodeURIComponent(cleanQuery)}&iax=images&ia=images`,
+        {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+          signal: controller.signal,
+        }
+      );
+      if (ddgHomeRes.ok) {
+        const ddgHtml = await ddgHomeRes.text();
+        const vqdMatch = ddgHtml.match(/vqd=([^&"']+)/) || ddgHtml.match(/vqd:\s*"([^"]+)"/);
+        if (vqdMatch && vqdMatch[1]) {
+          const vqd = vqdMatch[1];
+          const imgApiRes = await fetch(
+            `https://duckduckgo.com/i.js?l=us-en&o=json&q=${encodeURIComponent(cleanQuery)}&vqd=${vqd}&f=,,,`,
+            {
+              headers: {
+                Referer: 'https://duckduckgo.com/',
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                Accept: 'application/json, text/javascript, */*; q=0.01',
+              },
+              signal: controller.signal,
+            }
+          );
+          if (imgApiRes.ok) {
+            const imgData = (await imgApiRes.json()) as any;
+            const items = Array.isArray(imgData?.results) ? imgData.results : [];
+            for (const item of items) {
+              const orig = item?.image as string | undefined;
+              const thumb = (item?.thumbnail as string | undefined) || orig;
+              if (!orig || !thumb) continue;
+              const rawTitle = String(item?.title || cleanQuery)
+                .replace(/<[^>]*>/g, '')
+                .replace(/&amp;/g, '&')
+                .replace(/&quot;/g, '"')
+                .replace(/&#39;/g, "'")
+                .trim();
+              pushUnique({
+                title: rawTitle || cleanQuery,
+                imageUrl: orig,
+                thumbUrl: thumb,
+                pageUrl: String(item?.url || orig),
+                source: 'Google / Web Search',
+              });
+              if (results.length >= limit) break;
+            }
+          }
         }
       }
     } catch {
-      // continue to Commons
+      // Continue to Wikipedia / Wikimedia fallback if Web Image API is unavailable
     }
 
-    // 2. Wikimedia Commons educational file search (diagrams, SVG charts, science illustrations)
+    // 2. Secondary Fallback: Wikipedia article pageimages
+    if (results.length < limit) {
+      try {
+        const wikiApi = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+          cleanQuery
+        )}&gsrlimit=5&prop=pageimages|info&piprop=thumbnail|original&pithumbsize=640&inprop=url&format=json`;
+        const wikiRes = await fetch(wikiApi, {
+          headers: { 'User-Agent': 'SmartNoteAI/1.0 (Educational Whiteboard)' },
+          signal: controller.signal,
+        });
+        if (wikiRes.ok) {
+          const wikiJson = (await wikiRes.json()) as any;
+          const pages = wikiJson?.query?.pages ? Object.values(wikiJson.query.pages) : [];
+          for (const p of pages as any[]) {
+            const orig = p?.original?.source as string | undefined;
+            const thumb = (p?.thumbnail?.source as string | undefined) || orig;
+            if (!orig || !thumb) continue;
+            if (!supportedImageRe.test(orig) && !orig.includes('upload.wikimedia.org')) continue;
+            pushUnique({
+              title: String(p?.title || cleanQuery),
+              imageUrl: orig,
+              thumbUrl: thumb,
+              pageUrl: String(p?.fullurl || orig),
+              source: 'Wikipedia',
+            });
+            if (results.length >= limit) break;
+          }
+        }
+      } catch {
+        // continue to Commons
+      }
+    }
+
+    // 3. Tertiary Fallback: Wikimedia Commons educational file search
     if (results.length < limit) {
       try {
         const commonsApi = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(

@@ -34,6 +34,7 @@ import {
   autoFormatMathOperators,
   renderLatexHtml,
 } from '../latexService';
+import { getMasterPrompt } from '../masterPromptService';
 
 // ─── Constants & Allowed Archetypes ──────────────────────────────────────────
 
@@ -328,7 +329,8 @@ export function buildTeachingPresentationPrompt(rawInput: TeacherPromptInput): {
       ? `Specific Learning Objectives:\n${input.learningObjectives.map((o) => `  * ${o}`).join('\n')}`
       : 'Generate 2-3 clear Bloom’s taxonomy learning goals appropriate for this topic.';
 
-  const systemPrompt = `You are a distinguished master teacher and curriculum instructional designer.
+  const masterDeckPrompt = getMasterPrompt('deckGeneration');
+  const systemPrompt = `${masterDeckPrompt ? `${masterDeckPrompt}\n\n` : ''}You are a distinguished master teacher and curriculum instructional designer.
 Your task is to generate a comprehensive, highly engaging, pedagogically rigorous classroom slide presentation on the requested topic: "${input.topic}".
 
 TEACHING SPECIFICATIONS:
