@@ -9,6 +9,7 @@ import { CommandSystem } from '../engine/CommandSystem';
 import { StrokeStyle, ToolId, CanvasObject, StrokeObject, ShapeObject, TextObject, ImageObject, GroupObject, Point, LessonDocument, PenType } from '../../shared/types';
 import { ShapeStyle } from '../engine/DrawingEngine';
 import { createImageObject } from '../services/documentImportService';
+import { isTypingOrInputFocused } from '../utils/keyboardUtils';
 import { v4 as uuidv4 } from 'uuid';
 
 // ─── Individual Pen Thickness Defaults & Memory ──────────────────────────────
@@ -323,8 +324,12 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       window.electronAPI.on('menu:file:save', () => saveLesson()),
       window.electronAPI.on('menu:file:saveas', () => saveLessonAs()),
       window.electronAPI.on('menu:file:open', () => openLesson()),
-      window.electronAPI.on('menu:edit:undo', () => undo()),
-      window.electronAPI.on('menu:edit:redo', () => redo()),
+      window.electronAPI.on('menu:edit:undo', () => {
+        if (!isTypingOrInputFocused()) undo();
+      }),
+      window.electronAPI.on('menu:edit:redo', () => {
+        if (!isTypingOrInputFocused()) redo();
+      }),
       window.electronAPI.on('menu:tool:pen', () => setActiveTool('pen')),
       window.electronAPI.on('menu:tool:eraser', () => setActiveTool('eraser')),
       window.electronAPI.on('menu:tool:select', () => setActiveTool('select')),

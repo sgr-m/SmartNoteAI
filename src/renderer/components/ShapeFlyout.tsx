@@ -45,8 +45,8 @@ const SHAPE_ITEMS: ShapeGridItem[] = [
     renderIcon: () => (
       <div className="shape-icon-svg">
         <svg viewBox="0 0 32 32" width="26" height="26">
-          <polygon points="6,20 10,8 24,8 28,20" fill="#90caf9" stroke="#1565c0" strokeWidth="2" />
-          <text x="14" y="26" fontSize="14">👆</text>
+          <polygon points="5,22 9,8 21,8 25,22" fill="#90caf9" stroke="#1565c0" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M23 15 L25 19 L29 21 L25 23 L23 27 L21 23 L17 21 L21 19 Z" fill="#f59e0b" stroke="#b45309" strokeWidth="1" strokeLinejoin="round" />
         </svg>
       </div>
     ),
@@ -227,7 +227,11 @@ const SHAPE_ITEMS: ShapeGridItem[] = [
     isFillToggle: true,
     renderIcon: () => (
       <div className="shape-icon-svg">
-        <span style={{ fontSize: 20 }}>🪣</span>
+        <svg viewBox="0 0 32 32" width="24" height="24">
+          <path d="M9 14 L17 6 L24 13 L16 21 C14.5 22.5 12 22.5 10.5 21 L9 19.5 C7.5 18 7.5 15.5 9 14 Z" fill="#90caf9" stroke="#1565c0" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M12 10 L17 5" fill="none" stroke="#1565c0" strokeWidth="2" strokeLinecap="round" />
+          <path d="M25 18 C25 18 28 21.5 28 23.5 C28 25.2 26.7 26.5 25 26.5 C23.3 26.5 22 25.2 22 23.5 C22 21.5 25 18 25 18 Z" fill="#0284c7" />
+        </svg>
       </div>
     ),
   },
@@ -354,7 +358,11 @@ export function ShapeFlyout({ onClose }: ShapeFlyoutProps): React.ReactElement {
               onClick={() => colorPickerRef.current?.click()}
               title="Custom Color"
             >
-              <span>🧪</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m2 22 1-1h3l9-9" />
+                <path d="M3 21v-3l9-9" />
+                <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" />
+              </svg>
               <input
                 ref={colorPickerRef}
                 type="color"

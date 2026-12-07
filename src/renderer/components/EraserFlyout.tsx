@@ -73,7 +73,7 @@ export function EraserFlyout({ onClose }: EraserFlyoutProps): React.ReactElement
       {/* Black Title Header Bar */}
       <div className="flyout-header-bar">
         <span className="flyout-title">
-          {activeMode === 'stroke' ? 'Erase point' : 'Erase object'}
+          {activeMode === 'stroke' ? 'Erase point' : 'Polygon Object Eraser'}
         </span>
         <button className="flyout-close-btn" onClick={onClose} aria-label="Close">
           ✕

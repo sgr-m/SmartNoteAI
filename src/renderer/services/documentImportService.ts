@@ -3,7 +3,7 @@
  * Milestone 3, Section 11
  */
 
-import { Page, PageBackground, ImageObject, CanvasObject } from '../../shared/types';
+import { Page, PageBackground, ImageObject, VideoObject, CanvasObject } from '../../shared/types';
 import { v4 as uuidv4 } from 'uuid';
 
 export interface ImportedDocumentPage {
@@ -41,6 +41,74 @@ export function sanitizeSvg(svgContent: string): string {
 }
 
 /**
+ * Detects whether an ImageObject or URL/path represents an animated GIF.
+ */
+export function isAnimatedGifObject(img: { isGif?: boolean; dataUrl?: string; filePath?: string }): boolean {
+  if (img.isGif) return true;
+  if (img.dataUrl && /^data:image\/gif/i.test(img.dataUrl)) return true;
+  if (img.filePath && /\.gif(\?.*)?$/i.test(img.filePath)) return true;
+  return false;
+}
+
+/**
+ * Ensures any GIF data URL has its Netscape2.0 loop count set to 0 (infinite repeat).
+ */
+export function ensureInfiniteGifLoop(dataUrl: string): string {
+  if (!dataUrl || !/^data:image\/gif;base64,/i.test(dataUrl)) return dataUrl;
+  try {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return dataUrl;
+    const prefix = dataUrl.slice(0, commaIdx + 1);
+    const b64 = dataUrl.slice(commaIdx + 1);
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    // Look for NETSCAPE2.0 (4E 45 54 53 43 41 50 45 32 2E 30) followed by 03 01 <lo> <hi>
+    const sig = [0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30];
+    let patched = false;
+    for (let i = 0; i <= bytes.length - 15; i++) {
+      let match = true;
+      for (let j = 0; j < sig.length; j++) {
+        if (bytes[i + j] !== sig[j]) {
+          match = false;
+          break;
+        }
+      }
+      if (match && bytes[i + 11] === 0x03 && bytes[i + 12] === 0x01) {
+        if (bytes[i + 13] !== 0x00 || bytes[i + 14] !== 0x00) {
+          bytes[i + 13] = 0x00;
+          bytes[i + 14] = 0x00;
+          patched = true;
+        }
+        break;
+      }
+    }
+    if (!patched) return dataUrl;
+    let outBin = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      outBin += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return prefix + btoa(outBin);
+  } catch {
+    return dataUrl;
+  }
+}
+
+/**
+ * Resolves a playable media source URL for ImageObject/VideoObject.
+ */
+export function resolveMediaSource(obj: { dataUrl?: string; filePath?: string }): string {
+  if (obj.dataUrl) return obj.dataUrl;
+  const fp = obj.filePath || '';
+  if (!fp) return '';
+  if (/^(https?:|data:|blob:|smartboard-media:)/i.test(fp)) return fp;
+  return `smartboard-media://local?path=${encodeURIComponent(fp)}`;
+}
+
+/**
  * Creates an ImageObject from an imported image file or data URL
  */
 export function createImageObject(
@@ -57,6 +125,8 @@ export function createImageObject(
   const ratio = Math.min(maxWidth / naturalWidth, maxHeight / naturalHeight, 1);
   const width = Math.round(naturalWidth * ratio);
   const height = Math.round(naturalHeight * ratio);
+  const isGif = isAnimatedGifObject({ dataUrl, filePath: fileName });
+  const finalDataUrl = isGif ? ensureInfiniteGifLoop(dataUrl) : dataUrl;
 
   return {
     id: uuidv4(),
@@ -67,10 +137,51 @@ export function createImageObject(
     height,
     rotation: 0,
     filePath: fileName,
-    dataUrl,
+    dataUrl: finalDataUrl,
     opacity: 1,
     locked: false,
     layerId: 'imported-media',
+    isGif,
+  };
+}
+
+/**
+ * Creates a VideoObject from an imported video file or URL
+ */
+export function createVideoObject(
+  srcUrl: string,
+  filePath: string,
+  targetX = 240,
+  targetY = 160,
+  maxWidth = 960,
+  maxHeight = 540,
+  naturalWidth = 1280,
+  naturalHeight = 720,
+  posterDataUrl?: string
+): VideoObject {
+  const safeNatW = naturalWidth > 0 ? naturalWidth : 1280;
+  const safeNatH = naturalHeight > 0 ? naturalHeight : 720;
+  const ratio = Math.min(maxWidth / safeNatW, maxHeight / safeNatH, 1);
+  const width = Math.round(safeNatW * ratio);
+  const height = Math.round(safeNatH * ratio);
+
+  return {
+    id: uuidv4(),
+    type: 'video',
+    x: targetX,
+    y: targetY,
+    width,
+    height,
+    rotation: 0,
+    filePath,
+    dataUrl: srcUrl,
+    opacity: 1,
+    locked: false,
+    layerId: 'imported-media',
+    loop: false,
+    muted: false,
+    autoplay: false,
+    posterDataUrl,
   };
 }
 

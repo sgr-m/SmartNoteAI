@@ -22,6 +22,12 @@ import {
 } from '../services/latexService';
 import { measureHtmlSize } from '../services/htmlRenderService';
 import {
+  formatHtmlCode,
+  parseHtmlToTree,
+  serializeHtmlTree,
+  HtmlTreeNode,
+} from '../services/htmlFormatterService';
+import {
   isMarkdownSyntax,
   measureMarkdownSize,
   markdownToHtml,
@@ -150,6 +156,8 @@ export function InlineTextEditor({
   const [isLatexMode, setIsLatexMode] = useState<boolean>(initialMode.isLatex);
   const [isHtmlMode, setIsHtmlMode] = useState<boolean>(initialMode.isHtml);
   const [isMarkdownMode, setIsMarkdownMode] = useState<boolean>(initialMode.isMarkdown);
+  const [htmlEditorView, setHtmlEditorView] = useState<'collapsed' | 'code'>('collapsed');
+  const [expandedTagIds, setExpandedTagIds] = useState<Record<string, boolean>>({});
 
   const [sidebarPos, setSidebarPos] = useState<{ x: number; y: number }>(() => {
     try {
@@ -268,14 +276,15 @@ export function InlineTextEditor({
     }
   }, []);
 
-  // Auto-resize textarea to fit text
+  // Auto-resize textarea to fit text (bounded so lines never pop out of canvas)
   const adjustTextareaHeight = useCallback(() => {
     const el = textareaRef.current;
     if (el) {
       el.style.height = 'auto';
-      el.style.height = `${Math.max(40, el.scrollHeight)}px`;
+      const maxH = isHtmlMode ? 320 : 420;
+      el.style.height = `${Math.min(maxH, Math.max(40, el.scrollHeight))}px`;
     }
-  }, []);
+  }, [isHtmlMode]);
 
   useEffect(() => {
     adjustTextareaHeight();
@@ -383,13 +392,13 @@ export function InlineTextEditor({
 
   const mountedAtRef = useRef(Date.now());
 
-  // Click outside to commit:
+  // Click/tap outside to save & close:
   useEffect(() => {
     let cleanupClick: (() => void) | undefined;
 
     const timer = setTimeout(() => {
-      const handleDocumentClick = (e: MouseEvent) => {
-        if (Date.now() - mountedAtRef.current < 450) return;
+      const handleDocumentPointerDown = (e: PointerEvent) => {
+        if (Date.now() - mountedAtRef.current < 350) return;
         const target = e.target as Node;
         if (
           (editorBoxRef.current && editorBoxRef.current.contains(target)) ||
@@ -400,9 +409,9 @@ export function InlineTextEditor({
         handleCommit();
       };
 
-      window.addEventListener('mousedown', handleDocumentClick);
-      cleanupClick = () => window.removeEventListener('mousedown', handleDocumentClick);
-    }, 350);
+      window.addEventListener('pointerdown', handleDocumentPointerDown, { capture: true });
+      cleanupClick = () => window.removeEventListener('pointerdown', handleDocumentPointerDown, { capture: true });
+    }, 250);
 
     return () => {
       clearTimeout(timer);
@@ -574,35 +583,239 @@ export function InlineTextEditor({
             backgroundColor: backgroundColor !== 'transparent' ? backgroundColor : 'rgba(15, 23, 42, 0.45)',
           }}
         >
-          <textarea
-            ref={textareaRef}
-            className="inline-board-textarea"
-            placeholder={
-              isHtmlMode
-                ? 'Type custom HTML & CSS (e.g. <div style="color: yellow">...</div>)...'
-                : isLatexMode
-                ? 'Type LaTeX formula (e.g. \\frac{a}{b}, E=mc^2)...'
-                : 'Type here on board (Markdown supported: # Headings, **bold**, --- horizontal line)...'
-            }
-            value={content}
-            onDragStart={(e) => e.preventDefault()}
-            onChange={(e) => {
-              const val = e.target.value;
-              setContent(val);
-            }}
-            onKeyDown={handleKeyDown}
-            style={{
-              fontFamily,
-              fontSize: `${fontSize * zoom}px`,
-              fontWeight,
-              fontStyle,
-              textDecoration,
-              textAlign,
-              color,
-              lineHeight: `${lineHeight}`,
-            }}
-            rows={1}
-          />
+          {isHtmlMode ? (
+            <div className="inline-html-editor-shell">
+              <div className="inline-html-toolbar">
+                <div className="inline-html-tabs">
+                  <button
+                    type="button"
+                    className={`inline-html-tab-btn ${htmlEditorView === 'collapsed' ? 'active' : ''}`}
+                    onClick={() => setHtmlEditorView('collapsed')}
+                    title="VS Code-style collapsed tags: edit visible text easily, click arrow to expand CSS"
+                  >
+                    🗂️ Collapsed Tags
+                  </button>
+                  <button
+                    type="button"
+                    className={`inline-html-tab-btn ${htmlEditorView === 'code' ? 'active' : ''}`}
+                    onClick={() => {
+                      setContent((prev) => formatHtmlCode(prev));
+                      setHtmlEditorView('code');
+                    }}
+                    title="View & edit formatted HTML/CSS code"
+                  >
+                    &lt;/&gt; Formatted Code
+                  </button>
+                </div>
+                {htmlEditorView === 'code' && (
+                  <button
+                    type="button"
+                    className="inline-html-tab-btn"
+                    onClick={() => setContent((prev) => formatHtmlCode(prev))}
+                    title="Auto-indent & format HTML code"
+                  >
+                    ✨ Format
+                  </button>
+                )}
+              </div>
+
+              {htmlEditorView === 'code' ? (
+                <textarea
+                  ref={textareaRef}
+                  className="inline-html-code-textarea"
+                  placeholder='Type custom HTML & CSS (e.g. <div style="color: yellow">...</div>)...'
+                  value={content}
+                  onDragStart={(e) => e.preventDefault()}
+                  onChange={(e) => setContent(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  rows={6}
+                />
+              ) : (
+                <div className="inline-html-tree-scroll">
+                  {(() => {
+                    const tree = parseHtmlToTree(content);
+                    if (tree.length === 0) {
+                      return (
+                        <textarea
+                          className="html-tree-text-input"
+                          placeholder="Type text or HTML..."
+                          value={content}
+                          onChange={(e) => setContent(e.target.value)}
+                          onKeyDown={handleKeyDown}
+                        />
+                      );
+                    }
+
+                    const updateTreeAndSync = (nextTree: HtmlTreeNode[]) => {
+                      setContent(serializeHtmlTree(nextTree));
+                    };
+
+                    const updateNodeById = (
+                      nodes: HtmlTreeNode[],
+                      targetId: string,
+                      updater: (n: HtmlTreeNode) => HtmlTreeNode
+                    ): HtmlTreeNode[] =>
+                      nodes.map((n) => {
+                        if (n.id === targetId) return updater(n);
+                        if (n.children && n.children.length > 0) {
+                          return { ...n, children: updateNodeById(n.children, targetId, updater) };
+                        }
+                        return n;
+                      });
+
+                    const renderTreeNodes = (nodes: HtmlTreeNode[]): React.ReactNode =>
+                      nodes.map((node) => {
+                        if (node.type === 'text') {
+                          return (
+                            <div key={node.id} className="html-tree-node-header">
+                              <textarea
+                                className="html-tree-text-input"
+                                value={node.text || ''}
+                                rows={1}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Escape') {
+                                    e.stopPropagation();
+                                    handleCommit();
+                                  }
+                                }}
+                                onChange={(e) => {
+                                  const nextVal = e.target.value;
+                                  updateTreeAndSync(
+                                    updateNodeById(tree, node.id, (n) => ({ ...n, text: nextVal }))
+                                  );
+                                }}
+                              />
+                            </div>
+                          );
+                        }
+
+                        const isExpanded = Boolean(expandedTagIds[node.id]);
+                        const hasAttrs = Boolean(node.attributes && node.attributes.length > 0);
+                        const children = node.children || [];
+                        const singleTextChild =
+                          children.length === 1 && children[0].type === 'text' ? children[0] : null;
+
+                        return (
+                          <div key={node.id} className="html-tree-node">
+                            <div className="html-tree-node-header">
+                              <button
+                                type="button"
+                                className="html-tree-arrow-btn"
+                                onClick={() =>
+                                  setExpandedTagIds((prev) => ({
+                                    ...prev,
+                                    [node.id]: !prev[node.id],
+                                  }))
+                                }
+                                title={isExpanded ? 'Collapse CSS & tag attributes' : 'Expand CSS & tag attributes'}
+                              >
+                                {isExpanded ? '▼' : '▶'}
+                              </button>
+                              <span
+                                className="html-tree-tag-pill"
+                                onClick={() =>
+                                  setExpandedTagIds((prev) => ({
+                                    ...prev,
+                                    [node.id]: !prev[node.id],
+                                  }))
+                                }
+                                title="Click to expand/collapse CSS style & attributes"
+                              >
+                                &lt;{node.tagName}
+                                {hasAttrs && !isExpanded ? ' …' : ''}
+                                &gt;
+                              </span>
+
+                              {singleTextChild && (
+                                <textarea
+                                  className="html-tree-text-input"
+                                  value={singleTextChild.text || ''}
+                                  rows={1}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Escape') {
+                                      e.stopPropagation();
+                                      handleCommit();
+                                    }
+                                  }}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    updateTreeAndSync(
+                                      updateNodeById(tree, singleTextChild.id, (n) => ({
+                                        ...n,
+                                        text: nextVal,
+                                      }))
+                                    );
+                                  }}
+                                />
+                              )}
+                            </div>
+
+                            {isExpanded && hasAttrs && (
+                              <div className="html-tree-style-drawer">
+                                {node.attributes!.map((attr, attrIdx) => (
+                                  <div key={`${node.id}-attr-${attrIdx}`} className="html-tree-attr-row">
+                                    <span className="html-tree-attr-name">{attr.name}:</span>
+                                    <textarea
+                                      className="html-tree-attr-input"
+                                      value={attr.value}
+                                      rows={attr.name === 'style' ? 2 : 1}
+                                      onChange={(e) => {
+                                        const nextAttrVal = e.target.value;
+                                        updateTreeAndSync(
+                                          updateNodeById(tree, node.id, (n) => ({
+                                            ...n,
+                                            attributes: (n.attributes || []).map((a, idx) =>
+                                              idx === attrIdx ? { ...a, value: nextAttrVal } : a
+                                            ),
+                                          }))
+                                        );
+                                      }}
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {!singleTextChild && children.length > 0 && renderTreeNodes(children)}
+                          </div>
+                        );
+                      });
+
+                    return renderTreeNodes(tree);
+                  })()}
+                </div>
+              )}
+            </div>
+          ) : (
+            <textarea
+              ref={textareaRef}
+              className="inline-board-textarea"
+              placeholder={
+                isLatexMode
+                  ? 'Type LaTeX formula (e.g. \\frac{a}{b}, E=mc^2)...'
+                  : 'Type here on board (Markdown supported: # Headings, **bold**, --- horizontal line)...'
+              }
+              value={content}
+              onDragStart={(e) => e.preventDefault()}
+              onChange={(e) => {
+                const val = e.target.value;
+                setContent(val);
+              }}
+              onKeyDown={handleKeyDown}
+              style={{
+                fontFamily,
+                fontSize: `${fontSize * zoom}px`,
+                fontWeight,
+                fontStyle,
+                textDecoration,
+                textAlign,
+                color,
+                lineHeight: `${lineHeight}`,
+                overflowY: 'auto',
+              }}
+              rows={1}
+            />
+          )}
 
           {/* Real-time On-Board KaTeX Formula Preview */}
           {isLatexMode && latexPreview && (

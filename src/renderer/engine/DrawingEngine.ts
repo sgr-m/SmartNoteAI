@@ -21,6 +21,7 @@ import {
   ShapeType,
   TextObject,
   ImageObject,
+  VideoObject,
   CanvasObject,
   GroupObject,
   BoundingBox,
@@ -32,6 +33,7 @@ import { isLatexSyntax, isPureLatexFormula, getCachedLatexImage, measureLatexSiz
 import { getCachedHtmlImage, measureHtmlSize } from '../services/htmlRenderService';
 import { isMarkdownSyntax, getCachedMarkdownImage, measureMarkdownSize } from '../services/markdownRenderService';
 import { detectTextFormatMode } from '../services/formatDetectionService';
+import { isAnimatedGifObject } from '../services/documentImportService';
 import { renderSubjectShape, isSubjectShape } from './subjectShapeRenderer';
 import { isGeoShapeType } from '../services/geography/types';
 import { hitTestGeoFeature, getGeoMapTransform } from './geographyShapeRenderer';
@@ -90,7 +92,15 @@ export interface DrawingEngineCallbacks {
   onViewChange?: (zoom: number, panX: number, panY: number) => void;
   onTextClick?: (pos: Point) => void;
   onInteractionStart?: () => void;
+  onVideoTap?: (video: VideoObject) => void;
+  onVideoHoverChange?: (videoId: string | null) => void;
+  onPointerActivityOutsideVideo?: (docPt: Point) => void;
+  onLockedDoubleTap?: (obj: CanvasObject) => void;
 }
+
+export const SMARTBOARD_ARROW_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="38" height="44" viewBox="0 0 38 44"><path d="M3 3 L3 33 L10.5 26 L16 37.5 L20.5 35.5 L15 24 L25 24 Z" fill="#ffffff" stroke="#000000" stroke-width="2.5" stroke-linejoin="round"/></svg>'
+)}") 3 3, default`;
 
 export class DrawingEngine {
   private committedCanvas: HTMLCanvasElement;
@@ -103,6 +113,7 @@ export class DrawingEngine {
   private shapeOrigin: Point | null = null;
   private currentPointerPos: Point | null = null;
   private isPointerDown = false;
+  private activePointerType: string = 'mouse';
   private isPanning = false;
   private panStartScreen = { x: 0, y: 0 };
   private panStartOffset = { x: 0, y: 0 };
@@ -120,6 +131,9 @@ export class DrawingEngine {
   private isDraggingObject = false;
   private dragStartDocPoint = { x: 0, y: 0 };
   private draggedObjectInitial: CanvasObject | null = null;
+  private videoTapCandidate: { video: VideoObject; startPt: Point } | null = null;
+  private lastHoveredVideoId: string | null = null;
+  private lastSelectTap: { time: number; pt: Point } | null = null;
 
   // Embedded Geographic Object Interaction State
   private isInteractingGeo = false;
@@ -150,6 +164,8 @@ export class DrawingEngine {
   private eraserRadius = 20;
   private currentLayerId = 'drawing';
   private eraseSession: EraseSession | null = null;
+  private isPolygonErasing = false;
+  private eraserPolygonPoints: Point[] = [];
   private cloneMode: boolean = false;
   private layers: Layer[] = [];
   private layersMap: Map<string, Layer> = new Map();
@@ -158,6 +174,9 @@ export class DrawingEngine {
   private zoom = 1.0;
   private panX = 0;
   private panY = 0;
+  private baseScale = 1.0;
+  private basePanX = 0;
+  private basePanY = 0;
   private devicePixelRatio = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
 
   // Callbacks
@@ -244,6 +263,7 @@ export class DrawingEngine {
     if (!e.isPrimary && e.pointerType === 'touch') return;
     this.callbacks.onInteractionStart?.();
     if (e.cancelable) e.preventDefault();
+    this.activePointerType = e.pointerType || 'mouse';
     this.isPointerDown = true;
     try {
       this.activeCanvas.setPointerCapture(e.pointerId);
@@ -253,6 +273,16 @@ export class DrawingEngine {
 
     const docPt = this.eventToDocPoint(e);
     this.currentPointerPos = docPt;
+
+    // Autohide video controls if user clicks or draws outside any video canvas
+    const isOverAnyVideo = this.committedObjects.some((o) => {
+      if (o.type !== 'video' || o.visible === false) return false;
+      const b = this.getObjectBoundingBox(o);
+      return docPt.x >= b.x && docPt.x <= b.x + b.width && docPt.y >= b.y && docPt.y <= b.y + b.height;
+    });
+    if (!isOverAnyVideo) {
+      this.callbacks.onPointerActivityOutsideVideo?.(docPt);
+    }
 
     // Pan with middle mouse button or Spacebar held
     if (e.button === 1 || this.activeTool === 'pan' || e.buttons === 4) {
@@ -354,6 +384,12 @@ export class DrawingEngine {
           newStrokes: new Map(),
           originalObjects: new Map(),
         };
+        if (this.eraserMode === 'object') {
+          this.isPolygonErasing = true;
+          this.eraserPolygonPoints = [docPt];
+          this.requestActiveRender();
+          break;
+        }
         this.lastErasePos = docPt;
         this.eraseAtPoint(docPt, docPt);
         this.requestActiveRender();
@@ -408,6 +444,9 @@ export class DrawingEngine {
           // Check if object is locked (cannot be dragged or resized)
           const hitLayer = this.layersMap.get(hit.layerId);
           const isHitLocked = hit.locked || (hitLayer && hitLayer.locked);
+          if (hit.type === 'video') {
+            this.videoTapCandidate = { video: hit as VideoObject, startPt: docPt };
+          }
           if (isHitLocked) {
             this.clearActiveCanvas();
             this.renderObject(this.activeCtx, hit);
@@ -495,6 +534,7 @@ export class DrawingEngine {
   private handlePointerMove = (e: PointerEvent): void => {
     if (!e.isPrimary && e.pointerType === 'touch') return;
     if (this.isPointerDown && e.cancelable) e.preventDefault();
+    this.activePointerType = e.pointerType || this.activePointerType;
 
     const docPt = this.eventToDocPoint(e);
     this.currentPointerPos = docPt;
@@ -511,6 +551,23 @@ export class DrawingEngine {
 
     // Hover pointer indicator & resize handle cursor changes when not dragging
     if (!this.isPointerDown) {
+      // Automatically sense for video elements under pointer to show translucent controls
+      let hoveredVideoId: string | null = null;
+      for (let i = this.committedObjects.length - 1; i >= 0; i--) {
+        const o = this.committedObjects[i];
+        if (o.type === 'video' && o.visible !== false) {
+          const b = this.getObjectBoundingBox(o);
+          if (docPt.x >= b.x && docPt.x <= b.x + b.width && docPt.y >= b.y && docPt.y <= b.y + b.height) {
+            hoveredVideoId = o.id;
+            break;
+          }
+        }
+      }
+      if (hoveredVideoId !== this.lastHoveredVideoId) {
+        this.lastHoveredVideoId = hoveredVideoId;
+        this.callbacks.onVideoHoverChange?.(hoveredVideoId);
+      }
+
       if (this.activeTool === 'eraser') {
         this.requestActiveRender();
       } else if (this.activeTool === 'select' && this.selectedObjectId) {
@@ -584,10 +641,17 @@ export class DrawingEngine {
 
       case 'eraser': {
         if (this.isPointerDown) {
-          const prev = this.lastErasePos || docPt;
-          if (!this.lastErasePos || distSq(docPt, this.lastErasePos) >= 4) {
-            this.eraseAtPoint(docPt, prev);
-            this.lastErasePos = docPt;
+          if (this.eraserMode === 'object' && this.isPolygonErasing) {
+            const lastPolyPt = this.eraserPolygonPoints[this.eraserPolygonPoints.length - 1];
+            if (!lastPolyPt || distSq(docPt, lastPolyPt) >= 9 / (this.zoom * this.zoom)) {
+              this.eraserPolygonPoints.push(docPt);
+            }
+          } else {
+            const prev = this.lastErasePos || docPt;
+            if (!this.lastErasePos || distSq(docPt, this.lastErasePos) >= 4) {
+              this.eraseAtPoint(docPt, prev);
+              this.lastErasePos = docPt;
+            }
           }
         }
         this.requestActiveRender();
@@ -729,6 +793,30 @@ export class DrawingEngine {
       }
 
       case 'eraser': {
+        if (this.eraserMode === 'object' && this.isPolygonErasing) {
+          const pt = this.currentPointerPos || this.eventToDocPoint(e);
+          const poly = [...this.eraserPolygonPoints];
+          this.isPolygonErasing = false;
+          this.eraserPolygonPoints = [];
+
+          if (poly.length >= 3) {
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (const p of poly) {
+              if (p.x < minX) minX = p.x;
+              if (p.y < minY) minY = p.y;
+              if (p.x > maxX) maxX = p.x;
+              if (p.y > maxY) maxY = p.y;
+            }
+            if (maxX - minX > 8 || maxY - minY > 8) {
+              this.eraseObjectsInPolygon(poly);
+            } else {
+              this.eraseAtPoint(pt, pt);
+            }
+          } else {
+            this.eraseAtPoint(pt, pt);
+          }
+        }
+
         if (this.committedRafHandle !== null) {
           cancelAnimationFrame(this.committedRafHandle);
           this.committedRafHandle = null;
@@ -783,7 +871,11 @@ export class DrawingEngine {
         if (this.isDraggingObject && this.draggedObjectInitial) {
           const deltaX = pt.x - this.dragStartDocPoint.x;
           const deltaY = pt.y - this.dragStartDocPoint.y;
-          if (Math.abs(deltaX) > 1 || Math.abs(deltaY) > 1) {
+          const isVideoTap =
+            this.draggedObjectInitial.type === 'video' &&
+            Math.abs(deltaX) <= 4 &&
+            Math.abs(deltaY) <= 4;
+          if (!isVideoTap && (Math.abs(deltaX) > 1 || Math.abs(deltaY) > 1)) {
             const initial = this.draggedObjectInitial;
             const updated = this.applyDeltaToObject(initial, deltaX, deltaY);
             if (updated.type === 'group') {
@@ -801,12 +893,22 @@ export class DrawingEngine {
               this.selectedObjectId = updated.id;
               this.callbacks.onUpdateObject?.(updated, initial);
             }
+          } else if (isVideoTap) {
+            this.callbacks.onVideoTap?.(this.draggedObjectInitial as VideoObject);
           }
+          this.videoTapCandidate = null;
           this.isDraggingObject = false;
           this.draggedObjectInitial = null;
           this.clearActiveCanvas();
           this.redrawCommitted(this.committedObjects);
           this.requestActiveRender();
+        } else if (this.videoTapCandidate) {
+          const deltaX = pt.x - this.videoTapCandidate.startPt.x;
+          const deltaY = pt.y - this.videoTapCandidate.startPt.y;
+          if (Math.abs(deltaX) <= 4 && Math.abs(deltaY) <= 4) {
+            this.callbacks.onVideoTap?.(this.videoTapCandidate.video);
+          }
+          this.videoTapCandidate = null;
         } else if (this.isMarqueeSelecting && this.marqueeStartPt) {
           const x = Math.min(this.marqueeStartPt.x, pt.x);
           const y = Math.min(this.marqueeStartPt.y, pt.y);
@@ -816,6 +918,7 @@ export class DrawingEngine {
           this.marqueeStartPt = null;
 
           if (w > 5 || h > 5) {
+            this.lastSelectTap = null;
             const marqueeBbox: BoundingBox = { x, y, width: w, height: h };
             const matches = this.committedObjects.filter((o) => {
               if (o.locked) return false;
@@ -837,6 +940,8 @@ export class DrawingEngine {
               this.selectedObjectId = null;
               this.callbacks.onSelectObject?.(null);
             }
+          } else {
+            this.handleSelectTapForLockedElement(pt);
           }
           this.clearActiveCanvas();
           this.redrawCommitted(this.committedObjects);
@@ -846,7 +951,22 @@ export class DrawingEngine {
           this.isLassoSelecting = false;
           this.lassoPoints = [];
 
-          if (pts.length >= 3) {
+          let lassoW = 0;
+          let lassoH = 0;
+          if (pts.length > 0) {
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (const lp of pts) {
+              if (lp.x < minX) minX = lp.x;
+              if (lp.y < minY) minY = lp.y;
+              if (lp.x > maxX) maxX = lp.x;
+              if (lp.y > maxY) maxY = lp.y;
+            }
+            lassoW = maxX - minX;
+            lassoH = maxY - minY;
+          }
+
+          if (pts.length >= 3 && (lassoW > 8 || lassoH > 8)) {
+            this.lastSelectTap = null;
             const matches = this.committedObjects.filter((o) => {
               if (o.locked) return false;
               const l = this.layersMap.get(o.layerId);
@@ -867,6 +987,8 @@ export class DrawingEngine {
               this.selectedObjectId = null;
               this.callbacks.onSelectObject?.(null);
             }
+          } else {
+            this.handleSelectTapForLockedElement(pt);
           }
           this.clearActiveCanvas();
           this.redrawCommitted(this.committedObjects);
@@ -880,6 +1002,24 @@ export class DrawingEngine {
       this.requestActiveRender();
     }
   };
+
+  private handleSelectTapForLockedElement(pt: Point): void {
+    const now = Date.now();
+    const tapThresh = 28 / Math.max(0.25, this.zoom);
+    if (
+      this.lastSelectTap &&
+      now - this.lastSelectTap.time <= 480 &&
+      Math.hypot(pt.x - this.lastSelectTap.pt.x, pt.y - this.lastSelectTap.pt.y) <= tapThresh
+    ) {
+      this.lastSelectTap = null;
+      const hitLocked = this.hitTestLocked(pt);
+      if (hitLocked) {
+        this.callbacks.onLockedDoubleTap?.(hitLocked);
+      }
+    } else {
+      this.lastSelectTap = { time: now, pt };
+    }
+  }
 
   private handlePointerCancel = (e?: PointerEvent): void => {
     if (e && !e.isPrimary && e.pointerType === 'touch') return;
@@ -1071,9 +1211,40 @@ export class DrawingEngine {
       this.drawShapePreview(ctx, this.shapeOrigin, previewPt, shapeType);
     }
 
-    // 4. Draw eraser circle indicator
-    if (this.activeTool === 'eraser' && this.currentPointerPos) {
-      this.drawEraserIndicator(ctx, this.currentPointerPos);
+    // 4. Draw eraser circle indicator or polygon selection eraser lasso
+    if (this.activeTool === 'eraser') {
+      if (this.eraserMode === 'object' && this.isPolygonErasing && this.eraserPolygonPoints.length > 1) {
+        const s = this.zoom * this.devicePixelRatio;
+        ctx.save();
+        ctx.beginPath();
+        const first = this.eraserPolygonPoints[0];
+        ctx.moveTo((first.x + this.panX) * s, (first.y + this.panY) * s);
+        for (let i = 1; i < this.eraserPolygonPoints.length; i++) {
+          const p = this.eraserPolygonPoints[i];
+          ctx.lineTo((p.x + this.panX) * s, (p.y + this.panY) * s);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+        ctx.fill();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.5 * this.devicePixelRatio;
+        ctx.setLineDash([6 * this.devicePixelRatio, 4 * this.devicePixelRatio]);
+        ctx.stroke();
+        ctx.restore();
+      } else if (this.currentPointerPos) {
+        this.drawEraserIndicator(ctx, this.currentPointerPos);
+      }
+    }
+
+    // 4b. When Windows Ink hides the hardware cursor during pen/touch writing, draw the exact same arrow pointer
+    if (
+      this.isPointerDown &&
+      this.activePointerType !== 'mouse' &&
+      this.currentPointerPos &&
+      (this.activeTool === 'pen' || this.activeTool === 'highlighter') &&
+      !this.isPanning
+    ) {
+      this.drawWritingArrowCursor(ctx, this.currentPointerPos);
     }
 
     // 5. Draw resizing preview
@@ -1517,6 +1688,37 @@ export class DrawingEngine {
 
   // ─── Drawing Pointer Cursor Indicator ─────────────────────────────────────
 
+  private drawWritingArrowCursor(ctx: CanvasRenderingContext2D, pos: Point): void {
+    const s = this.zoom * this.devicePixelRatio;
+    const cx = (pos.x + this.panX) * s;
+    const cy = (pos.y + this.panY) * s;
+    const dpr = this.devicePixelRatio;
+
+    ctx.save();
+    ctx.translate(cx - 3 * dpr, cy - 3 * dpr);
+    ctx.scale(dpr, dpr);
+
+    // Exact match to SMARTBOARD_ARROW_CURSOR (38x44 Windows large white fill + thick black border)
+    ctx.beginPath();
+    ctx.moveTo(3, 3);
+    ctx.lineTo(3, 33);
+    ctx.lineTo(10.5, 26);
+    ctx.lineTo(16, 37.5);
+    ctx.lineTo(20.5, 35.5);
+    ctx.lineTo(15, 24);
+    ctx.lineTo(25, 24);
+    ctx.closePath();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#000000';
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   private drawDrawingCursorIndicator(ctx: CanvasRenderingContext2D, pos: Point): void {
     const s = this.zoom * this.devicePixelRatio;
     const cx = (pos.x + this.panX) * s;
@@ -1870,6 +2072,46 @@ export class DrawingEngine {
     }
   }
 
+  private eraseObjectsInPolygon(poly: Point[]): void {
+    if (poly.length < 3) return;
+    const session = this.eraseSession;
+    const remainingObjects: CanvasObject[] = [];
+    const removedIds: string[] = [];
+    let didRemove = false;
+
+    for (const obj of this.committedObjects) {
+      if (obj.visible === false) {
+        remainingObjects.push(obj);
+        continue;
+      }
+      const layer = this.layersMap.get(obj.layerId);
+      if (obj.locked || (layer && (layer.locked || !layer.visible))) {
+        remainingObjects.push(obj);
+        continue;
+      }
+
+      if (this.objectIntersectsPolygon(obj, poly)) {
+        didRemove = true;
+        removedIds.push(obj.id);
+        if (session) {
+          session.originalObjects.set(obj.id, obj);
+          session.removedIds.add(obj.id);
+        }
+      } else {
+        remainingObjects.push(obj);
+      }
+    }
+
+    if (didRemove) {
+      this.committedObjects = remainingObjects;
+      this.locallyCommittedIds.clear();
+      this.requestCommittedRender();
+      if (!session && removedIds.length > 0) {
+        this.callbacks.onEraseObjects?.(removedIds);
+      }
+    }
+  }
+
   private strokeIntersectsCircle(stroke: StrokeObject, center: Point, radius: number): boolean {
     const pts = stroke.points;
     if (pts.length === 0) return false;
@@ -1915,7 +2157,6 @@ export class DrawingEngine {
   // ─── Selection, Handle Hit Testing & Resizing ─────────────────────────────
 
   private hitTest(pt: Point): CanvasObject | null {
-    // Sort from highest layer order to lowest layer so top layers (drawing, text, shapes) are hit-tested before background media
     const getEffectiveOrder = (obj: CanvasObject): number => {
       if (obj.layerId === 'drawing' || obj.type === 'stroke') {
         const ord = this.layersMap.get(obj.layerId)?.order;
@@ -1924,18 +2165,60 @@ export class DrawingEngine {
       return this.layersMap.get(obj.layerId)?.order ?? 2;
     };
 
-    const sortedObjects = [...this.committedObjects].sort((a, b) => {
-      const orderA = getEffectiveOrder(a);
-      const orderB = getEffectiveOrder(b);
-      return orderB - orderA;
-    });
+    // 1. Collect all unlocked, visible candidates that actually hit `pt`
+    const candidates: { obj: CanvasObject; order: number; area: number; index: number }[] = [];
 
-    // First pass: try to select unlocked, visible objects from top to bottom
-    for (const obj of sortedObjects) {
+    for (let i = 0; i < this.committedObjects.length; i++) {
+      const obj = this.committedObjects[i];
       if (obj.locked) continue;
       if (obj.visible === false) continue;
       const layer = this.layersMap.get(obj.layerId);
       if (layer && (!layer.visible || layer.locked)) continue;
+
+      const bbox = this.getObjectBoundingBox(obj);
+      const inBbox =
+        pt.x >= bbox.x &&
+        pt.x <= bbox.x + bbox.width &&
+        pt.y >= bbox.y &&
+        pt.y <= bbox.y + bbox.height;
+      if (!inBbox) continue;
+
+      // For freehand strokes, require proximity to the actual ink path so a diagonal stroke's
+      // empty bounding-box corner doesn't steal clicks from smaller shapes underneath.
+      if (obj.type === 'stroke') {
+        if (!this.strokeIntersectsCircle(obj as StrokeObject, pt, 12 / Math.max(0.25, this.zoom))) {
+          continue;
+        }
+      }
+
+      const area = Math.max(1, Math.abs(bbox.width) * Math.abs(bbox.height));
+      candidates.push({
+        obj,
+        order: getEffectiveOrder(obj),
+        area,
+        index: i,
+      });
+    }
+
+    if (candidates.length > 0) {
+      // Prioritize higher layer order, and within the same layer (or nested elements)
+      // prefer the smaller/innermost element so small shapes inside large shapes are always selectable.
+      candidates.sort((a, b) => {
+        if (a.order !== b.order) return b.order - a.order;
+        if (Math.abs(a.area - b.area) > 1) return a.area - b.area;
+        return b.index - a.index;
+      });
+      return candidates[0].obj;
+    }
+
+    // 2. Exception for locked interactive Geography resources (Maps, Globes, Topo, GIS):
+    // Even when the container is locked, allow interacting (pan/zoom/tap/annotate) inside it.
+    for (let i = this.committedObjects.length - 1; i >= 0; i--) {
+      const obj = this.committedObjects[i];
+      if (obj.visible === false) continue;
+      const layer = this.layersMap.get(obj.layerId);
+      if (layer && !layer.visible) continue;
+      if (obj.type !== 'shape' || !isGeoShapeType((obj as ShapeObject).shapeType)) continue;
 
       const bbox = this.getObjectBoundingBox(obj);
       if (
@@ -1948,11 +2231,17 @@ export class DrawingEngine {
       }
     }
 
-    // Second pass: if no unlocked object was clicked, check for locked objects (e.g. locked maps or background elements)
+    return null;
+  }
+
+  public hitTestLocked(pt: Point): CanvasObject | null {
+    const sortedObjects = [...this.committedObjects].reverse();
     for (const obj of sortedObjects) {
       if (obj.visible === false) continue;
       const layer = this.layersMap.get(obj.layerId);
       if (layer && !layer.visible) continue;
+      const isObjLocked = Boolean(obj.locked || (layer && layer.locked));
+      if (!isObjLocked) continue;
 
       const bbox = this.getObjectBoundingBox(obj);
       if (
@@ -2053,8 +2342,8 @@ export class DrawingEngine {
       }
       return { x: t.x, y: t.y, width: tw, height: th };
     }
-    if (obj.type === 'image') {
-      const img = obj as ImageObject;
+    if (obj.type === 'image' || obj.type === 'video') {
+      const img = obj as ImageObject | VideoObject;
       if (img.rotation && img.rotation % 360 !== 0) {
         const rad = (img.rotation * Math.PI) / 180;
         const cos = Math.abs(Math.cos(rad));
@@ -2371,8 +2660,8 @@ export class DrawingEngine {
       };
     }
 
-    if (obj.type === 'image') {
-      const img = obj as ImageObject;
+    if (obj.type === 'image' || obj.type === 'video') {
+      const img = obj as ImageObject | VideoObject;
       const cos = Math.cos(deltaAngle);
       const sin = Math.sin(deltaAngle);
       const icx = img.x + img.width / 2;
@@ -2644,8 +2933,8 @@ export class DrawingEngine {
       return { ...t, x, y, width, height };
     }
 
-    if (obj.type === 'image') {
-      const img = obj as ImageObject;
+    if (obj.type === 'image' || obj.type === 'video') {
+      const img = obj as ImageObject | VideoObject;
       let width = img.width;
       let height = img.height;
       let x = img.x;
@@ -2689,7 +2978,7 @@ export class DrawingEngine {
       }
 
       const minSize = 20;
-      if (img.isDiagram && (handle === 'se' || handle === 'sw' || handle === 'ne' || handle === 'nw')) {
+      if (((img.type === 'image' && img.isDiagram) || img.type === 'video') && (handle === 'se' || handle === 'sw' || handle === 'ne' || handle === 'nw')) {
         const origAspect = img.width > 0 && img.height > 0 ? img.width / img.height : 1;
         const targetH = Math.max(minSize, Math.round(width / origAspect));
         if (handle === 'ne' || handle === 'nw') {
@@ -2802,8 +3091,8 @@ export class DrawingEngine {
             bbox: this.computeBBox(pts, str.style.width),
           };
         }
-        if (child.type === 'shape' || child.type === 'text' || child.type === 'image') {
-          const c = child as ShapeObject | TextObject | ImageObject;
+        if (child.type === 'shape' || child.type === 'text' || child.type === 'image' || child.type === 'video') {
+          const c = child as ShapeObject | TextObject | ImageObject | VideoObject;
           return {
             ...c,
             x: newX + (c.x - g.x) * scaleX,
@@ -2872,7 +3161,7 @@ export class DrawingEngine {
         objects: updatedObjects,
       };
     }
-    if (obj.type === 'shape' || obj.type === 'text' || obj.type === 'image') {
+    if (obj.type === 'shape' || obj.type === 'text' || obj.type === 'image' || obj.type === 'video') {
       return { ...obj, x: obj.x + deltaX, y: obj.y + deltaY } as CanvasObject;
     }
     return obj;
@@ -3315,6 +3604,10 @@ export class DrawingEngine {
         break;
       case 'image':
         this.renderImage(ctx, obj as ImageObject);
+        break;
+      case 'video':
+        // Live <video> element is rendered in the DOM media layer synced with viewport;
+        // nothing static needs to be drawn over it on the 2D canvas.
         break;
       case 'group':
         for (const child of (obj as GroupObject).objects) {
@@ -4573,6 +4866,8 @@ export class DrawingEngine {
 
   private renderImage(ctx: CanvasRenderingContext2D, imgObj: ImageObject): void {
     if (!imgObj.dataUrl) return;
+    // Animated GIFs are rendered natively via the live DOM <img> overlay so they animate & loop infinitely
+    if (isAnimatedGifObject(imgObj)) return;
 
     const s = this.zoom * this.devicePixelRatio;
     const x = (imgObj.x + this.panX) * s;
@@ -5246,13 +5541,14 @@ export class DrawingEngine {
       case 'shape':
       case 'line':
       case 'eraser':
-        return 'default';
+      case 'select':
+        return SMARTBOARD_ARROW_CURSOR;
       case 'pan':
         return 'grab';
       case 'text':
         return 'text';
       default:
-        return 'default';
+        return SMARTBOARD_ARROW_CURSOR;
     }
   }
 
@@ -5370,20 +5666,24 @@ export class DrawingEngine {
     };
   }
 
+  getBaseScale(): number {
+    return this.baseScale;
+  }
+
   zoomIn(): void {
-    const newZoom = Math.min(5.0, this.zoom * 1.15);
+    const newZoom = Math.min(5.0 * this.baseScale, this.zoom * 1.15);
     this.setZoomAndPan(newZoom, this.panX, this.panY);
     this.callbacks.onViewChange?.(this.zoom, this.panX, this.panY);
   }
 
   zoomOut(): void {
-    const newZoom = Math.max(0.15, this.zoom / 1.15);
+    const newZoom = Math.max(0.15 * this.baseScale, this.zoom / 1.15);
     this.setZoomAndPan(newZoom, this.panX, this.panY);
     this.callbacks.onViewChange?.(this.zoom, this.panX, this.panY);
   }
 
   zoomActual(): void {
-    this.setZoomAndPan(1.0, 0, 0);
+    this.setZoomAndPan(this.baseScale, this.basePanX, this.basePanY);
     this.callbacks.onViewChange?.(this.zoom, this.panX, this.panY);
   }
 
@@ -5393,6 +5693,47 @@ export class DrawingEngine {
     const targetZoom = Math.max(0.15, Math.min(4.0, scale));
     const targetPanX = (containerW / targetZoom - pageW) / 2;
     const targetPanY = (containerH / targetZoom - pageH) / 2;
+    this.setZoomAndPan(targetZoom, targetPanX, targetPanY);
+    this.callbacks.onViewChange?.(this.zoom, this.panX, this.panY);
+  }
+
+  fitAllContentAndPage(containerW: number, containerH: number, pageW: number = 1920, pageH: number = 1080): void {
+    if (containerW <= 0 || containerH <= 0) return;
+    let minX = 0;
+    let minY = 0;
+    let maxX = pageW;
+    let maxY = pageH;
+
+    for (const obj of this.committedObjects) {
+      if (obj.visible === false) continue;
+      const b = this.getObjectBoundingBox(obj);
+      if (b.width <= 0 && b.height <= 0) continue;
+      if (b.x < minX) minX = b.x;
+      if (b.y < minY) minY = b.y;
+      if (b.x + b.width > maxX) maxX = b.x + b.width;
+      if (b.y + b.height > maxY) maxY = b.y + b.height;
+    }
+
+    const pad = 12;
+    const totalW = Math.max(100, maxX - minX);
+    const totalH = Math.max(100, maxY - minY);
+    const scale = Math.min(
+      Math.max(20, containerW - pad) / totalW,
+      Math.max(20, containerH - pad) / totalH
+    );
+    const newBaseScale = Math.max(0.1, Math.min(4.0, scale));
+    const prevBase = this.baseScale > 0 ? this.baseScale : 1.0;
+    const userZoomFactor = this.zoom / prevBase;
+
+    this.baseScale = newBaseScale;
+    this.basePanX = (containerW / newBaseScale - totalW) / 2 - minX;
+    this.basePanY = (containerH / newBaseScale - totalH) / 2 - minY;
+
+    const targetZoom = newBaseScale * userZoomFactor;
+    const isDefaultZoom = Math.abs(userZoomFactor - 1.0) < 0.02;
+    const targetPanX = isDefaultZoom ? this.basePanX : this.panX;
+    const targetPanY = isDefaultZoom ? this.basePanY : this.panY;
+
     this.setZoomAndPan(targetZoom, targetPanX, targetPanY);
     this.callbacks.onViewChange?.(this.zoom, this.panX, this.panY);
   }

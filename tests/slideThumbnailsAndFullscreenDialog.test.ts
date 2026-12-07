@@ -202,19 +202,21 @@ describe('Default Pointer Cursor (Issue 3)', () => {
 
     // Test all tools that previously used crosshair or cell
     engine.setActiveTool('pen');
-    expect(mockCanvas.style.cursor).toBe('default');
+    expect(mockCanvas.style.cursor).toContain('default');
+    expect(mockCanvas.style.cursor).not.toContain('crosshair');
 
     engine.setActiveTool('highlighter');
-    expect(mockCanvas.style.cursor).toBe('default');
+    expect(mockCanvas.style.cursor).toContain('default');
 
     engine.setActiveTool('shape');
-    expect(mockCanvas.style.cursor).toBe('default');
+    expect(mockCanvas.style.cursor).toContain('default');
 
     engine.setActiveTool('line');
-    expect(mockCanvas.style.cursor).toBe('default');
+    expect(mockCanvas.style.cursor).toContain('default');
 
     engine.setActiveTool('eraser');
-    expect(mockCanvas.style.cursor).toBe('default');
+    expect(mockCanvas.style.cursor).toContain('default');
+    expect(mockCanvas.style.cursor).not.toBe('cell');
 
     // Pan still uses grab, text still uses text
     engine.setActiveTool('pan');

@@ -4,13 +4,14 @@
 
 import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { DrawingEngine } from '../engine/DrawingEngine';
+import { DrawingEngine, SMARTBOARD_ARROW_CURSOR } from '../engine/DrawingEngine';
 import {
   StrokeObject,
   Page,
   ShapeObject,
   TextObject,
   ImageObject,
+  VideoObject,
   CanvasObject,
   GroupObject,
   Point,
@@ -75,8 +76,9 @@ import {
 } from '../services/subjectModules/digitalLogicModule';
 import { isLatexSyntax, isPureLatexFormula, measureLatexSize } from '../services/latexService';
 import { isMarkdownSyntax, measureMarkdownSize } from '../services/markdownRenderService';
-import { measureHtmlSize } from '../services/htmlRenderService';
+import { measureHtmlSize, getCachedHtmlImage } from '../services/htmlRenderService';
 import { isTypingOrInputFocused } from '../utils/keyboardUtils';
+import { isAnimatedGifObject, resolveMediaSource } from '../services/documentImportService';
 import { isGeoShapeType, GeoAnnotationItem } from '../services/geography/types';
 import { getGeoMapTransform } from '../engine/geographyShapeRenderer';
 import { GeographyResourceCentreModal } from './geography/GeographyResourceCentreModal';
@@ -255,6 +257,24 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
   const [resourceObjectToSave, setResourceObjectToSave] = useState<CanvasObject | null>(null);
   const [isZoomMenuOpen, setIsZoomMenuOpen] = useState(false);
   const autoNameTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastWindowSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [displayBaseScale, setDisplayBaseScale] = useState<number>(1.0);
+  const [doubleClickedLockedId, setDoubleClickedLockedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedObject || (doubleClickedLockedId && selectedObject.id !== doubleClickedLockedId)) {
+      setDoubleClickedLockedId(null);
+    }
+  }, [selectedObject, doubleClickedLockedId]);
+
+  // Live GIF & Video Media Overlay States
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const [activeVideoControlsId, setActiveVideoControlsId] = useState<string | null>(null);
+  const [videoPlayStates, setVideoPlayStates] = useState<Record<string, boolean>>({});
+  const [videoTimeStates, setVideoTimeStates] = useState<Record<string, { current: number; duration: number }>>({});
+  const [videoMuteStates, setVideoMuteStates] = useState<Record<string, boolean>>({});
+  const videoControlsHideTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const isHoveringVideoControlsRef = useRef<boolean>(false);
 
   // Subject Shape Interactive Edit Modals
   const [editingAngleShape, setEditingAngleShape] = useState<ShapeObject | null>(null);
@@ -842,6 +862,10 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
           onDuplicateClone: handleDuplicateClone,
           onViewChange: handleViewChange,
           onTextClick: handleTextClick,
+          onVideoTap: (video) => handleVideoTapRef.current(video),
+          onVideoHoverChange: (videoId) => handleVideoHoverChangeRef.current(videoId),
+          onPointerActivityOutsideVideo: () => handlePointerActivityOutsideVideoRef.current(),
+          onLockedDoubleTap: (lockedObj) => handleLockedDoubleTapRef.current(lockedObj),
           onInteractionStart: () => {
             closeAllPopups();
             setActiveFlyout('none');
@@ -937,6 +961,20 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
 
       const page = currentPageRef.current;
       if (!page) return;
+
+      // Locked elements can ONLY be selected by double-clicking with the selection tool
+      if (toolState.activeTool === 'select' && engineRef.current) {
+        const hitLocked = engineRef.current.hitTestLocked({ x: docX, y: docY });
+        if (hitLocked) {
+          e.preventDefault();
+          e.stopPropagation();
+          setDoubleClickedLockedId(hitLocked.id);
+          setSelectedObject(hitLocked);
+          engineRef.current.setSelectedObject(hitLocked);
+          engineRef.current.redrawCommitted(page.objects, hitLocked.id, hitLocked);
+          return;
+        }
+      }
 
       const hitText = [...page.objects].reverse().find((obj) => {
         if (obj.type !== 'text') return false;
@@ -1314,6 +1352,83 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     }
   }, [toolState.zoom, toolState.panX, toolState.panY, drawBackground]);
 
+  const showVideoControlsWithAutohide = useCallback((videoId: string) => {
+    setActiveVideoControlsId(videoId);
+    if (videoControlsHideTimerRef.current) {
+      clearTimeout(videoControlsHideTimerRef.current);
+    }
+    videoControlsHideTimerRef.current = setTimeout(() => {
+      if (!isHoveringVideoControlsRef.current) {
+        setActiveVideoControlsId((prev) => (prev === videoId ? null : prev));
+      }
+    }, 3800);
+  }, []);
+
+  const handleVideoTap = useCallback(
+    (video: VideoObject) => {
+      const el = videoRefs.current[video.id];
+      if (el) {
+        if (el.paused) {
+          el.play().catch(() => {});
+        } else {
+          el.pause();
+        }
+      }
+      showVideoControlsWithAutohide(video.id);
+    },
+    [showVideoControlsWithAutohide]
+  );
+
+  const handleVideoHoverChange = useCallback(
+    (videoId: string | null) => {
+      if (videoId) {
+        showVideoControlsWithAutohide(videoId);
+      } else {
+        if (videoControlsHideTimerRef.current) {
+          clearTimeout(videoControlsHideTimerRef.current);
+        }
+        videoControlsHideTimerRef.current = setTimeout(() => {
+          if (!isHoveringVideoControlsRef.current) {
+            setActiveVideoControlsId(null);
+          }
+        }, 1200);
+      }
+    },
+    [showVideoControlsWithAutohide]
+  );
+
+  const handlePointerActivityOutsideVideo = useCallback(() => {
+    if (!isHoveringVideoControlsRef.current) {
+      if (videoControlsHideTimerRef.current) {
+        clearTimeout(videoControlsHideTimerRef.current);
+        videoControlsHideTimerRef.current = null;
+      }
+      setActiveVideoControlsId(null);
+    }
+  }, []);
+
+  const handleVideoTapRef = useRef(handleVideoTap);
+  handleVideoTapRef.current = handleVideoTap;
+  const handleVideoHoverChangeRef = useRef(handleVideoHoverChange);
+  handleVideoHoverChangeRef.current = handleVideoHoverChange;
+  const handlePointerActivityOutsideVideoRef = useRef(handlePointerActivityOutsideVideo);
+  handlePointerActivityOutsideVideoRef.current = handlePointerActivityOutsideVideo;
+
+  const handleLockedDoubleTap = useCallback(
+    (lockedObj: CanvasObject) => {
+      setDoubleClickedLockedId(lockedObj.id);
+      setSelectedObject(lockedObj);
+      engineRef.current?.setSelectedObject(lockedObj);
+      if (currentPageRef.current) {
+        engineRef.current?.redrawCommitted(currentPageRef.current.objects, lockedObj.id, lockedObj);
+      }
+    },
+    [setSelectedObject]
+  );
+
+  const handleLockedDoubleTapRef = useRef(handleLockedDoubleTap);
+  handleLockedDoubleTapRef.current = handleLockedDoubleTap;
+
   // Keep engine callbacks synchronized
   useEffect(() => {
     if (!engineRef.current) return;
@@ -1328,6 +1443,10 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       onDuplicateClone: handleDuplicateClone,
       onViewChange: handleViewChange,
       onTextClick: handleTextClick,
+      onVideoTap: handleVideoTap,
+      onVideoHoverChange: handleVideoHoverChange,
+      onPointerActivityOutsideVideo: handlePointerActivityOutsideVideo,
+      onLockedDoubleTap: handleLockedDoubleTap,
       onInteractionStart: () => {
         closeAllPopups();
         setActiveFlyout('none');
@@ -1344,6 +1463,10 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     handleDuplicateClone,
     handleViewChange,
     handleTextClick,
+    handleVideoTap,
+    handleVideoHoverChange,
+    handlePointerActivityOutsideVideo,
+    handleLockedDoubleTap,
     closeAllPopups,
   ]);
 
@@ -1693,11 +1816,43 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     const page = currentPageRef.current;
     if (!page) return;
     const prev = selectedObject;
+
+    // When locking multiple selected elements (e.g. Select All -> Lock), lock each item individually
+    if (selectedObject.type === 'group') {
+      const grp = selectedObject as GroupObject;
+      const memberIds = new Set(grp.objects.map((o) => o.id));
+      const lockedItems: CanvasObject[] = [];
+      const unlockedItems: CanvasObject[] = [];
+      for (const o of page.objects) {
+        if (memberIds.has(o.id)) {
+          lockedItems.push({ ...o, locked: true, layerId: 'background' });
+        } else {
+          unlockedItems.push(o);
+        }
+      }
+      const reorderedObjects = [...lockedItems, ...unlockedItems];
+
+      commandSystem.execute({
+        id: uuidv4(),
+        description: 'Lock selected elements individually',
+        execute() {
+          docDispatch({ type: 'REORDER_OBJECTS', pageIndex, objects: reorderedObjects });
+          setSelectedObject(null);
+          engineRef.current?.setSelectedObject(null);
+        },
+        undo() {
+          docDispatch({ type: 'REORDER_OBJECTS', pageIndex, objects: page.objects });
+          setSelectedObject(prev);
+          engineRef.current?.setSelectedObject(prev);
+        },
+      });
+      return;
+    }
+
     const willLock = !selectedObject.locked;
 
     if (willLock) {
-      // When locking an element: mark it locked, set to bottom layer ('background'), and move to bottom of objects stack
-      // so any active drawing draws OVER it, not in the back of it!
+      // When locking an element: mark it locked, set to bottom layer ('background'), move to bottom of stack, and deselect
       const updated = {
         ...selectedObject,
         locked: true,
@@ -1711,11 +1866,13 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         description: 'Lock and move to bottom layer',
         execute() {
           docDispatch({ type: 'REORDER_OBJECTS', pageIndex, objects: reorderedObjects });
-          setSelectedObject(updated);
+          setSelectedObject(null);
+          engineRef.current?.setSelectedObject(null);
         },
         undo() {
           docDispatch({ type: 'REORDER_OBJECTS', pageIndex, objects: page.objects });
           setSelectedObject(prev);
+          engineRef.current?.setSelectedObject(prev);
         },
       });
     } else {
@@ -1764,6 +1921,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       description: 'Unlock element',
       execute() {
         docDispatch({ type: 'UPDATE_OBJECT', pageIndex, object: updated });
+        setDoubleClickedLockedId(null);
         setSelectedObject(updated);
       },
       undo() {
@@ -2324,16 +2482,44 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       if (result.success && result.enhancedObject) {
         const prev = textObj;
         const updated = result.enhancedObject;
+        // Pre-warm HTML SVG rasterization cache so the enhanced HTML displays immediately on canvas
+        if (updated.isHtml) {
+          getCachedHtmlImage(
+            updated.id,
+            updated.content,
+            updated.color || '#ffffff',
+            updated.fontSize || 24,
+            updated.fontFamily || 'Inter, system-ui, -apple-system, sans-serif',
+            updated.width || 1200,
+            updated.height || 100,
+            () => {
+              engineRef.current?.requestActiveRender();
+              engineRef.current?.requestCommittedRender();
+            },
+            updated.textAlign || 'left',
+            updated.lineHeight || 1.4
+          );
+        }
         commandSystem.execute({
           id: uuidv4(),
           description: 'AI Enhance Selected Text',
           execute() {
             docDispatch({ type: 'UPDATE_OBJECT', pageIndex, object: updated });
             setSelectedObject(updated);
+            if (engineRef.current && currentPageRef.current) {
+              const nextObjs = currentPageRef.current.objects.map((o) => (o.id === updated.id ? updated : o));
+              engineRef.current.setSelectedObject(updated);
+              engineRef.current.redrawCommitted(nextObjs, updated.id, updated);
+            }
           },
           undo() {
             docDispatch({ type: 'UPDATE_OBJECT', pageIndex, object: prev });
             setSelectedObject(prev);
+            if (engineRef.current && currentPageRef.current) {
+              const prevObjs = currentPageRef.current.objects.map((o) => (o.id === prev.id ? prev : o));
+              engineRef.current.setSelectedObject(prev);
+              engineRef.current.redrawCommitted(prevObjs, prev.id, prev);
+            }
           },
         });
         engineRef.current?.requestActiveRender();
@@ -2408,6 +2594,22 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       const dpr = window.devicePixelRatio || 1;
       engineRef.current?.setDevicePixelRatio(dpr);
       engineRef.current?.resize(width, height);
+
+      // Only auto-fit when the actual browser/app window dimensions change (not on zoom, pan, or drawer toggle!)
+      const winW = window.innerWidth;
+      const winH = window.innerHeight;
+      if (winW !== lastWindowSizeRef.current.w || winH !== lastWindowSizeRef.current.h) {
+        lastWindowSizeRef.current = { w: winW, h: winH };
+        engineRef.current?.fitAllContentAndPage(
+          width,
+          height,
+          currentPageRef.current?.width || 1920,
+          currentPageRef.current?.height || 1080
+        );
+        if (engineRef.current) {
+          setDisplayBaseScale(engineRef.current.getBaseScale());
+        }
+      }
       drawBackground(width, height);
     };
 
@@ -2634,6 +2836,110 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         }}
       >
         <canvas ref={bgCanvasRef} className="canvas-layer bg-canvas whiteboard-canvas" aria-hidden="true" style={{ cursor: 'default' }} />
+        {/* Live Media Layer: Animated GIFs (infinite loop) & HTML5 Video Elements */}
+        <div
+          className="canvas-live-media-layer"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 1,
+            pointerEvents: 'none',
+            overflow: 'hidden',
+          }}
+        >
+          {(currentPage?.objects || []).map((obj) => {
+            if (obj.visible === false) return null;
+            const layer = (currentPage?.layers || []).find((l) => l.id === obj.layerId);
+            if (layer && !layer.visible) return null;
+
+            if (obj.type === 'image' && isAnimatedGifObject(obj as ImageObject)) {
+              const imgObj = obj as ImageObject;
+              const left = (imgObj.x + toolState.panX) * toolState.zoom;
+              const top = (imgObj.y + toolState.panY) * toolState.zoom;
+              const width = imgObj.width * toolState.zoom;
+              const height = imgObj.height * toolState.zoom;
+              return (
+                <img
+                  key={imgObj.id}
+                  src={resolveMediaSource(imgObj)}
+                  alt=""
+                  draggable={false}
+                  style={{
+                    position: 'absolute',
+                    left,
+                    top,
+                    width,
+                    height,
+                    transform: imgObj.rotation ? `rotate(${imgObj.rotation}deg)` : undefined,
+                    transformOrigin: 'center center',
+                    opacity: imgObj.opacity ?? 1,
+                    objectFit: 'fill',
+                    pointerEvents: 'none',
+                    userSelect: 'none',
+                  }}
+                />
+              );
+            }
+
+            if (obj.type === 'video') {
+              const vidObj = obj as VideoObject;
+              const left = (vidObj.x + toolState.panX) * toolState.zoom;
+              const top = (vidObj.y + toolState.panY) * toolState.zoom;
+              const width = vidObj.width * toolState.zoom;
+              const height = vidObj.height * toolState.zoom;
+              const isMuted = videoMuteStates[vidObj.id] ?? vidObj.muted ?? false;
+              return (
+                <video
+                  key={vidObj.id}
+                  ref={(el) => {
+                    videoRefs.current[vidObj.id] = el;
+                  }}
+                  src={resolveMediaSource(vidObj)}
+                  loop={vidObj.loop ?? false}
+                  muted={isMuted}
+                  autoPlay={vidObj.autoplay ?? false}
+                  playsInline
+                  preload="metadata"
+                  onPlay={() => setVideoPlayStates((p) => ({ ...p, [vidObj.id]: true }))}
+                  onPause={() => setVideoPlayStates((p) => ({ ...p, [vidObj.id]: false }))}
+                  onEnded={() => setVideoPlayStates((p) => ({ ...p, [vidObj.id]: false }))}
+                  onLoadedMetadata={(e) => {
+                    const el = e.currentTarget;
+                    setVideoTimeStates((p) => ({
+                      ...p,
+                      [vidObj.id]: { current: el.currentTime || 0, duration: el.duration || 0 },
+                    }));
+                  }}
+                  onTimeUpdate={(e) => {
+                    const el = e.currentTarget;
+                    setVideoTimeStates((p) => ({
+                      ...p,
+                      [vidObj.id]: { current: el.currentTime || 0, duration: el.duration || 0 },
+                    }));
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left,
+                    top,
+                    width,
+                    height,
+                    transform: vidObj.rotation ? `rotate(${vidObj.rotation}deg)` : undefined,
+                    transformOrigin: 'center center',
+                    opacity: vidObj.opacity ?? 1,
+                    objectFit: 'contain',
+                    backgroundColor: '#000000',
+                    borderRadius: 6,
+                    pointerEvents: 'none',
+                    userSelect: 'none',
+                  }}
+                />
+              );
+            }
+
+            return null;
+          })}
+        </div>
         <canvas ref={committedCanvasRef} className="canvas-layer committed-canvas whiteboard-canvas" aria-hidden="true" style={{ cursor: 'default' }} />
         <canvas
           ref={activeCanvasRef}
@@ -2652,13 +2958,206 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
                 ? 'grab'
                 : toolState.activeTool === 'text'
                 ? 'text'
-                : 'default',
+                : SMARTBOARD_ARROW_CURSOR,
           }}
         />
       </div>
 
-      {/* Floating Canvas / Layer / Object Lock Indicator & Unlock Button at Top-Right (Requirement 4) */}
-      {toolState.activeTool === 'select' && (isCanvasOrLayerLocked || isSelectedObjectLocked) && (
+      {/* Translucent Autohide Controls for Sensed/Active Video */}
+      {(() => {
+        if (!activeVideoControlsId) return null;
+        const activeVid = (currentPage?.objects || []).find(
+          (o) => o.type === 'video' && o.id === activeVideoControlsId && o.visible !== false
+        ) as VideoObject | undefined;
+        if (!activeVid) return null;
+
+        const left = (activeVid.x + toolState.panX) * toolState.zoom;
+        const top = (activeVid.y + toolState.panY) * toolState.zoom;
+        const width = activeVid.width * toolState.zoom;
+        const height = activeVid.height * toolState.zoom;
+        const isPlaying = Boolean(videoPlayStates[activeVid.id]);
+        const timeInfo = videoTimeStates[activeVid.id] || { current: 0, duration: 0 };
+        const isMuted = videoMuteStates[activeVid.id] ?? activeVid.muted ?? false;
+        const fmtTime = (sec: number) => {
+          if (!Number.isFinite(sec) || sec < 0) return '0:00';
+          const m = Math.floor(sec / 60);
+          const s = Math.floor(sec % 60);
+          return `${m}:${s.toString().padStart(2, '0')}`;
+        };
+
+        const barWidth = Math.max(240, Math.min(width - 20, 540));
+        const barLeft = left + Math.max(10, (width - barWidth) / 2);
+        const barTop = top + height - 52;
+
+        return (
+          <div
+            className="video-autohide-controls"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseEnter={() => {
+              isHoveringVideoControlsRef.current = true;
+              if (videoControlsHideTimerRef.current) {
+                clearTimeout(videoControlsHideTimerRef.current);
+              }
+            }}
+            onMouseLeave={() => {
+              isHoveringVideoControlsRef.current = false;
+              showVideoControlsWithAutohide(activeVid.id);
+            }}
+            style={{
+              position: 'absolute',
+              left: barLeft,
+              top: barTop,
+              width: barWidth,
+              height: 40,
+              zIndex: 25,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '0 12px',
+              borderRadius: 20,
+              background: 'rgba(15, 23, 42, 0.62)',
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
+              border: '1px solid rgba(255, 255, 255, 0.18)',
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
+              color: '#ffffff',
+              fontSize: 12,
+              userSelect: 'none',
+            }}
+          >
+            <button
+              type="button"
+              title={isPlaying ? 'Pause' : 'Play'}
+              onClick={() => handleVideoTap(activeVid)}
+              style={{
+                background: 'rgba(255, 255, 255, 0.14)',
+                border: 'none',
+                borderRadius: '50%',
+                width: 28,
+                height: 28,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#ffffff',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              {isPlaying ? '⏸' : '▶'}
+            </button>
+
+            <span style={{ fontVariantNumeric: 'tabular-nums', opacity: 0.9, whiteSpace: 'nowrap', fontSize: 11 }}>
+              {fmtTime(timeInfo.current)} / {fmtTime(timeInfo.duration)}
+            </span>
+
+            <input
+              type="range"
+              min={0}
+              max={timeInfo.duration || 100}
+              step={0.1}
+              value={timeInfo.current}
+              onChange={(e) => {
+                const nextTime = parseFloat(e.target.value);
+                const el = videoRefs.current[activeVid.id];
+                if (el && Number.isFinite(nextTime)) {
+                  el.currentTime = nextTime;
+                }
+              }}
+              style={{
+                flex: 1,
+                accentColor: '#38bdf8',
+                cursor: 'pointer',
+                height: 4,
+              }}
+            />
+
+            <button
+              type="button"
+              title={isMuted ? 'Unmute' : 'Mute'}
+              onClick={() => {
+                const nextMuted = !isMuted;
+                setVideoMuteStates((p) => ({ ...p, [activeVid.id]: nextMuted }));
+                const el = videoRefs.current[activeVid.id];
+                if (el) el.muted = nextMuted;
+              }}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#ffffff',
+                cursor: 'pointer',
+                fontSize: 14,
+                padding: '2px 4px',
+                flexShrink: 0,
+              }}
+            >
+              {isMuted ? '🔇' : '🔊'}
+            </button>
+
+            <button
+              type="button"
+              title={activeVid.loop ? 'Loop On' : 'Loop Off'}
+              onClick={() => {
+                const updated: VideoObject = { ...activeVid, loop: !activeVid.loop };
+                handleUpdateObject(updated, activeVid);
+              }}
+              style={{
+                background: activeVid.loop ? 'rgba(56, 189, 248, 0.3)' : 'transparent',
+                border: activeVid.loop ? '1px solid rgba(56, 189, 248, 0.6)' : '1px solid transparent',
+                borderRadius: 6,
+                color: '#ffffff',
+                cursor: 'pointer',
+                fontSize: 12,
+                padding: '2px 5px',
+                flexShrink: 0,
+              }}
+            >
+              🔁
+            </button>
+          </div>
+        );
+      })()}
+
+      {/* Element-Corner Unlock Button when a locked element is double-clicked with Selection tool */}
+      {toolState.activeTool === 'select' && isSelectedObjectLocked && selectedObject && doubleClickedLockedId === selectedObject.id && selectedScreenBBox && (
+        <div
+          className="element-lock-indicator-badge"
+          style={{
+            position: 'absolute',
+            left: Math.max(8, Math.min(window.innerWidth - 96, selectedScreenBBox.left + selectedScreenBBox.width - 84)),
+            top: Math.max(8, selectedScreenBBox.top - 14),
+            zIndex: 130,
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            className="canvas-unlock-btn"
+            onClick={handleUnlockSelectedObject}
+            title="Element is locked. Click to unlock"
+            style={{
+              padding: '5px 10px',
+              borderRadius: '8px',
+              background: 'rgba(15, 23, 42, 0.85)',
+              backdropFilter: 'blur(8px)',
+              border: '1px solid rgba(239, 68, 68, 0.65)',
+              color: '#f87171',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              fontSize: '12px',
+              fontWeight: 600,
+              boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+            }}
+          >
+            <span className="lock-icon">🔒</span>
+            <span>Unlock</span>
+          </button>
+        </div>
+      )}
+
+      {/* Canvas / Layer Lock Indicator when an entire layer is locked */}
+      {toolState.activeTool === 'select' && isCanvasOrLayerLocked && !isSelectedObjectLocked && (
         <div
           className="canvas-lock-indicator-badge"
           style={{
@@ -2672,8 +3171,8 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         >
           <button
             className="canvas-unlock-btn"
-            onClick={isSelectedObjectLocked && !isCanvasOrLayerLocked ? handleUnlockSelectedObject : handleUnlockCanvas}
-            title={isSelectedObjectLocked ? 'Element is locked. Click to unlock' : 'Canvas or layer is locked. Click to unlock'}
+            onClick={handleUnlockCanvas}
+            title="Canvas or layer is locked. Click to unlock"
             style={{
               padding: '6px 9px',
               borderRadius: '8px',
@@ -2693,7 +3192,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       )}
 
       {/* Quick "✏️ Edit Text/Formula" floating badge directly above selected text element */}
-      {toolState.activeTool === 'select' && selectedObject && selectedObject.type === 'text' && selectedScreenBBox && (
+      {toolState.activeTool === 'select' && selectedObject && !isSelectedObjectLocked && selectedObject.type === 'text' && selectedScreenBBox && (
         <div
           className="selected-text-quick-edit-pill"
           style={{
@@ -5602,7 +6101,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       )}
 
       {/* Vertical Floating Action Toolbar / Pill (Reference Images 1, 2, 3) */}
-      {toolState.activeTool === 'select' && selectedObject && selectedScreenBBox && (
+      {toolState.activeTool === 'select' && selectedObject && !isSelectedObjectLocked && selectedScreenBBox && (
         <div
           className="selected-object-vertical-pill"
           style={{
@@ -6090,11 +6589,11 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
             type="button"
             className="canvas-nav-trigger-btn"
             onClick={() => setIsZoomMenuOpen(true)}
-            title={`Canvas Zoom: ${Math.round(toolState.zoom * 100)}% (Click arrow to expand zoom controls)`}
+            title={`Canvas Zoom: ${Math.round((toolState.zoom / (displayBaseScale || 1)) * 100)}% (Click arrow to expand zoom controls)`}
             aria-label="Expand Zoom Controls"
           >
             <span className="zoom-trigger-icon">🔍</span>
-            <span className="zoom-trigger-level">{Math.round(toolState.zoom * 100)}%</span>
+            <span className="zoom-trigger-level">{Math.round((toolState.zoom / (displayBaseScale || 1)) * 100)}%</span>
             <span className="zoom-trigger-arrow">▲</span>
           </button>
         ) : (
@@ -6116,7 +6615,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
               title="Zoom: Click for Actual Size 100% (1:1)"
               aria-label="Reset Zoom"
             >
-              <span>{Math.round(toolState.zoom * 100)}%</span>
+              <span>{Math.round((toolState.zoom / (displayBaseScale || 1)) * 100)}%</span>
             </button>
 
             <button

@@ -475,7 +475,14 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onOpenDocumentImport?.())}
               >
                 <div className="submenu-icon-box">🖼️</div>
-                <span className="submenu-label">Import Image</span>
+                <span className="submenu-label">Image / GIF</span>
+              </button>
+              <button
+                className="submenu-tile-btn"
+                onClick={() => handleAction(() => onOpenDocumentImport?.())}
+              >
+                <div className="submenu-icon-box">🎬</div>
+                <span className="submenu-label">Insert Video</span>
               </button>
             </div>
           )}

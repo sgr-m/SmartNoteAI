@@ -49,6 +49,26 @@
   display: flex;
 }
 
+.shell-slideout-drawer.left {
+  left: 0;
+  right: auto;
+  border-left: none;
+  border-right: 1px solid var(--border-default);
+  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.4);
+  animation: slideInLeft 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slideInLeft {
+  from {
+    transform: translateX(-20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
 /* Draggable left edge resize handle */
 .drawer-resize-handle {
   position: absolute;

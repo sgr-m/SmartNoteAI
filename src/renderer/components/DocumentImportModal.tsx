@@ -5,6 +5,7 @@ import {
   ImportedDocumentPage,
   convertDocumentPagesToSmartboardPages,
   createImageObject,
+  createVideoObject,
   sanitizeSvg,
 } from '../services/documentImportService';
 import { parsePptxPresentation } from '../services/pptxImportService';
@@ -174,6 +175,9 @@ export function DocumentImportModal({ onClose, initialFile }: DocumentImportModa
       lower.endsWith('.gif')
     ) {
       setFileType('image');
+      if (lower.endsWith('.gif')) {
+        setImportAsBackground(false);
+      }
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
@@ -200,9 +204,62 @@ export function DocumentImportModal({ onClose, initialFile }: DocumentImportModa
         }
       };
       reader.readAsDataURL(f);
+    } else if (/\.(mp4|webm|ogg|mov|m4v|mkv)$/i.test(lower)) {
+      const nativePath = (f as File & { path?: string }).path;
+      const srcUrl = nativePath
+        ? `smartboard-media://local?path=${encodeURIComponent(nativePath)}`
+        : URL.createObjectURL(f);
+
+      const tempVideo = document.createElement('video');
+      tempVideo.preload = 'metadata';
+      tempVideo.muted = true;
+      tempVideo.playsInline = true;
+
+      let done = false;
+      const finishVideo = (vw: number, vh: number, poster?: string) => {
+        if (done) return;
+        done = true;
+        const vidObj = createVideoObject(
+          srcUrl,
+          nativePath || f.name,
+          240,
+          160,
+          960,
+          540,
+          vw || 1280,
+          vh || 720,
+          poster
+        );
+        docDispatch({
+          type: 'ADD_OBJECT',
+          pageIndex: docState.currentPageIndex,
+          object: vidObj,
+        });
+        setToastMessage?.(`🎬 Video inserted onto Page ${docState.currentPageIndex + 1}`);
+        setLoadingProgress(100);
+        setLoading(false);
+        onClose();
+      };
+
+      tempVideo.onloadeddata = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = Math.min(640, tempVideo.videoWidth || 640);
+          c.height = Math.round(c.width * ((tempVideo.videoHeight || 360) / (tempVideo.videoWidth || 640)));
+          const ctx = c.getContext('2d');
+          ctx?.drawImage(tempVideo, 0, 0, c.width, c.height);
+          finishVideo(tempVideo.videoWidth, tempVideo.videoHeight, c.toDataURL('image/jpeg', 0.75));
+        } catch {
+          finishVideo(tempVideo.videoWidth, tempVideo.videoHeight);
+        }
+      };
+      tempVideo.onerror = () => finishVideo(1280, 720);
+      setTimeout(() => finishVideo(tempVideo.videoWidth || 1280, tempVideo.videoHeight || 720), 1500);
+      tempVideo.src = srcUrl;
+      return;
     } else {
       setFileType('unknown');
-      setWarningMessage('Unsupported format. Please select a PDF, PowerPoint (.pptx), or Image (PNG, JPG, SVG, WebP).');
+      setWarningMessage('Unsupported format. Please select a PDF, PowerPoint (.pptx), Image/GIF (PNG, JPG, SVG, WebP, GIF), or Video (MP4, WebM, MOV).');
     }
 
     setLoadingProgress(100);
@@ -321,12 +378,12 @@ export function DocumentImportModal({ onClose, initialFile }: DocumentImportModa
             onClick={() => fileInputRef.current?.click()}
           >
             <span className="dropzone-icon">📄</span>
-            <span className="dropzone-text">Drag & drop PDF, PowerPoint, or Image here</span>
+            <span className="dropzone-text">Drag & drop PDF, PowerPoint, Image, GIF, or Video here</span>
             <span className="dropzone-subtext">or click to browse files from your computer</span>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.pptx,.ppt,.png,.jpg,.jpeg,.webp,.svg,.gif"
+              accept=".pdf,.pptx,.ppt,.png,.jpg,.jpeg,.webp,.svg,.gif,.mp4,.webm,.ogg,.mov,.m4v,.mkv"
               onChange={handleFileChange}
               style={{ display: 'none' }}
             />

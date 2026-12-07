@@ -88,7 +88,11 @@ function getObjectDisplayInfo(obj: CanvasObject): { icon: string; title: string;
   }
   if (obj.type === 'image') {
     const img = obj as ImageObject;
-    return { icon: '🖼️', title: 'Imported Image', subtitle: `${Math.round(img.width || 200)} × ${Math.round(img.height || 150)} px` };
+    return { icon: '🖼️', title: img.isGif ? 'Animated GIF' : 'Imported Image', subtitle: `${Math.round(img.width || 200)} × ${Math.round(img.height || 150)} px` };
+  }
+  if (obj.type === 'video') {
+    const vid = obj as any;
+    return { icon: '🎬', title: 'Video Clip', subtitle: `${Math.round(vid.width || 640)} × ${Math.round(vid.height || 360)} px` };
   }
   if (obj.type === 'group') {
     const grp = obj as GroupObject;

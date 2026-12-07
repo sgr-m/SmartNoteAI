@@ -50,7 +50,7 @@ import {
 import { measureMarkdownSize } from '../services/markdownRenderService';
 import { normalizeGeneratedHtml } from '../services/htmlRenderService';
 import { detectTextFormatMode } from '../services/formatDetectionService';
-import { createImageObject, sanitizeSvg } from '../services/documentImportService';
+import { createImageObject, createVideoObject, sanitizeSvg } from '../services/documentImportService';
 import { isTypingOrInputFocused } from '../utils/keyboardUtils';
 import { enhanceSlideContent, enhanceSlideContentWithAI } from '../services/boardEnhanceService';
 import { autoNamePresentationIfUntitled, isUntitledLesson } from '../services/autoTitleService';
@@ -62,6 +62,32 @@ import './Shell.css';
 export function Shell(): React.ReactElement {
   const { docState, docDispatch, setToastMessage, setSelectedObject, setActiveTool, toolState, commandSystem } = useAppContext();
   const [showPagePanel, setShowPagePanel] = useState(false);
+  const [isDockSwapped, setIsDockSwapped] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('smartboard_dock_swapped') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const handleDockSwap = (e: Event) => {
+      const custom = e as CustomEvent<boolean>;
+      if (typeof custom.detail === 'boolean') {
+        setIsDockSwapped(custom.detail);
+      } else {
+        try {
+          setIsDockSwapped(localStorage.getItem('smartboard_dock_swapped') === 'true');
+        } catch {}
+      }
+    };
+    window.addEventListener('smartboard:dockSwapped', handleDockSwap);
+    window.addEventListener('storage', handleDockSwap);
+    return () => {
+      window.removeEventListener('smartboard:dockSwapped', handleDockSwap);
+      window.removeEventListener('storage', handleDockSwap);
+    };
+  }, []);
   const [showSlideGridView, setShowSlideGridView] = useState(false);
 
   // Slide Drawer width & interactive drag-to-resize (persisted in localStorage)
@@ -950,6 +976,61 @@ export function Shell(): React.ReactElement {
       return;
     }
 
+    // 4. Videos (MP4, WebM, OGG, MOV, M4V, MKV)
+    if (/\.(mp4|webm|ogg|mov|m4v|mkv)$/i.test(name)) {
+      const nativePath = (firstFile as File & { path?: string }).path;
+      const srcUrl = nativePath
+        ? `smartboard-media://local?path=${encodeURIComponent(nativePath)}`
+        : URL.createObjectURL(firstFile);
+
+      const tempVideo = document.createElement('video');
+      tempVideo.preload = 'metadata';
+      tempVideo.muted = true;
+      tempVideo.playsInline = true;
+
+      let inserted = false;
+      const finalizeVideoInsert = (vw: number, vh: number, poster?: string) => {
+        if (inserted) return;
+        inserted = true;
+        const vidObj = createVideoObject(
+          srcUrl,
+          nativePath || firstFile.name,
+          240,
+          160,
+          960,
+          540,
+          vw || 1280,
+          vh || 720,
+          poster
+        );
+        docDispatch({
+          type: 'ADD_OBJECT',
+          pageIndex: docState.currentPageIndex,
+          object: vidObj,
+        });
+        setSelectedObject(vidObj);
+        setActiveTool('select');
+        setToastMessage?.(`🎬 Video inserted: ${firstFile.name}`);
+      };
+
+      tempVideo.onloadeddata = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = Math.min(640, tempVideo.videoWidth || 640);
+          c.height = Math.round(c.width * ((tempVideo.videoHeight || 360) / (tempVideo.videoWidth || 640)));
+          const ctx = c.getContext('2d');
+          ctx?.drawImage(tempVideo, 0, 0, c.width, c.height);
+          finalizeVideoInsert(tempVideo.videoWidth, tempVideo.videoHeight, c.toDataURL('image/jpeg', 0.75));
+        } catch {
+          finalizeVideoInsert(tempVideo.videoWidth, tempVideo.videoHeight);
+        }
+      };
+      tempVideo.onerror = () => finalizeVideoInsert(1280, 720);
+      setTimeout(() => finalizeVideoInsert(tempVideo.videoWidth || 1280, tempVideo.videoHeight || 720), 1500);
+      tempVideo.src = srcUrl;
+      return;
+    }
+
     // Default: Open Document Import Modal
     setImportInitialFile(firstFile);
     setShowDocumentImport(true);
@@ -1018,8 +1099,8 @@ export function Shell(): React.ReactElement {
               style={{
                 position: 'absolute',
                 top: 0,
-                left: 0,
-                right: pageDrawerWidth,
+                left: isDockSwapped ? pageDrawerWidth : 0,
+                right: isDockSwapped ? 0 : pageDrawerWidth,
                 bottom: 0,
                 zIndex: 45,
                 background: 'transparent',
@@ -1027,15 +1108,16 @@ export function Shell(): React.ReactElement {
             />
           )}
 
-          {/* Slide-out Page Drawer with Draggable Left Handle */}
+          {/* Slide-out Page Drawer (appears on Left when page nav is swapped to Left, otherwise Right) */}
           {showPagePanel && (
             <div
-              className="shell-slideout-drawer"
+              className={`shell-slideout-drawer ${isDockSwapped ? 'left' : ''}`}
               style={{ width: `${pageDrawerWidth}px` }}
             >
-              {/* Draggable resize handle on the left edge */}
+              {/* Draggable resize handle */}
               <div
                 className="drawer-resize-handle"
+                style={isDockSwapped ? { left: 'auto', right: -4 } : undefined}
                 onPointerDown={handleDrawerResizeStart}
                 onPointerMove={handleDrawerResizeMove}
                 onPointerUp={handleDrawerResizeEnd}

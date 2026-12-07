@@ -20,7 +20,7 @@ let measureDiv: HTMLDivElement | null = null;
  */
 export function sanitizeHtmlForSvg(html: string): string {
   if (!html) return '';
-  return html
+  const withLatexOrEntities = html
     // 1. Common named HTML entities to numeric XML entities
     .replace(/&bull;/g, '&#8226;')
     .replace(/&nbsp;/g, '&#160;')
@@ -91,6 +91,28 @@ export function sanitizeHtmlForSvg(html: string): string {
     })
     // 4. Escape remaining bare ampersands not part of valid XML entities
     .replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+
+  return (() => {
+    // 5. Convert HTML5 to strict XHTML via DOMParser + XMLSerializer when in browser/Electron
+    // so unclosed tags, boolean attributes, or AI markup quirks never fail SVG <foreignObject> XML parsing
+    if (typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+      try {
+        const doc = new DOMParser().parseFromString(`<div data-sb-xhtml="1">${withLatexOrEntities}</div>`, 'text/html');
+        const root = doc.body.firstElementChild;
+        if (root) {
+          const serializer = new XMLSerializer();
+          let inner = '';
+          root.childNodes.forEach((child) => {
+            inner += serializer.serializeToString(child);
+          });
+          return inner || withLatexOrEntities;
+        }
+      } catch {
+        // Fallback to regex-sanitized HTML
+      }
+    }
+    return withLatexOrEntities;
+  })();
 }
 
 /**

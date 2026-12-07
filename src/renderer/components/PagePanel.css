@@ -472,3 +472,120 @@
   color: #94a3b8;
   font-family: var(--font-mono, monospace);
 }
+
+/* Compact Slide Card Layout (Image 3 & Image 5 inspired) */
+.compact-slide-card {
+  padding: 8px 6px;
+  gap: 5px;
+}
+
+.compact-slide-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.compact-slide-left {
+  width: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.compact-active-triangle {
+  font-size: 10px;
+  color: #94a3b8;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.compact-active-triangle.visible {
+  opacity: 1;
+  color: #38bdf8;
+}
+
+.compact-slide-row .page-thumbnail-viewport {
+  flex: 1;
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.compact-slide-row .page-thumbnail-viewport.active {
+  border-color: #6c63ff;
+  box-shadow: 0 0 0 1px rgba(108, 99, 255, 0.4);
+}
+
+.thumb-corner-actions {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.page-thumb-card.active .thumb-corner-actions,
+.page-thumb-card:hover .thumb-corner-actions {
+  opacity: 1;
+}
+
+.thumb-corner-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.thumb-corner-btn:hover {
+  background: rgba(56, 189, 248, 0.9);
+  border-color: #ffffff;
+  color: #0f172a;
+  transform: scale(1.08);
+}
+
+.thumb-corner-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.92);
+  color: #ffffff;
+}
+
+.compact-slide-number {
+  width: 22px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #cbd5e1;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-thumb-card.active .compact-slide-number {
+  color: #ffffff;
+}
+
+.compact-footer {
+  padding-left: 20px;
+  padding-right: 24px;
+  opacity: 0.75;
+}
+
+.page-thumb-card.active .compact-footer,
+.page-thumb-card:hover .compact-footer {
+  opacity: 1;
+}

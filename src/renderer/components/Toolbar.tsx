@@ -304,6 +304,7 @@ export function Toolbar({
       const next = !prev;
       try {
         localStorage.setItem('smartboard_dock_swapped', String(next));
+        window.dispatchEvent(new CustomEvent('smartboard:dockSwapped', { detail: next }));
       } catch {
         // ignore
       }

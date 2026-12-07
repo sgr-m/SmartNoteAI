@@ -186,6 +186,29 @@ export interface ImageObject {
   diagramCode?: string;
   diagramType?: string;
   diagramColor?: string;
+  isGif?: boolean;
+}
+
+// ─── Video ────────────────────────────────────────────────────────────────────
+
+export interface VideoObject {
+  id: string;
+  type: 'video';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  filePath: string;
+  dataUrl?: string;
+  opacity: number;
+  locked: boolean;
+  visible?: boolean;
+  layerId: string;
+  loop?: boolean;
+  muted?: boolean;
+  autoplay?: boolean;
+  posterDataUrl?: string;
 }
 
 // ─── Group (Multi-Object Selection) ──────────────────────────────────────────
@@ -207,7 +230,7 @@ export interface GroupObject {
 
 // ─── Document Object Union ────────────────────────────────────────────────────
 
-export type CanvasObject = StrokeObject | ShapeObject | TextObject | ImageObject | GroupObject;
+export type CanvasObject = StrokeObject | ShapeObject | TextObject | ImageObject | VideoObject | GroupObject;
 
 // ─── Layer ────────────────────────────────────────────────────────────────────
 

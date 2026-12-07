@@ -3,9 +3,9 @@
  * Section 10: Lessons, Slides, and Transitions
  */
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { Page, StrokeObject, ShapeObject, TextObject, ImageObject, TransitionType } from '../../shared/types';
+import { Page, StrokeObject, ShapeObject, TextObject, ImageObject, VideoObject, TransitionType } from '../../shared/types';
 import { detectTextFormatMode } from '../services/formatDetectionService';
 import { markdownToHtml } from '../services/markdownRenderService';
 import { renderLatexHtml } from '../services/latexService';
@@ -220,6 +220,46 @@ export function renderPageThumbnailSvg(page: Page): React.ReactElement {
             );
           }
         }
+        if (obj.type === 'video') {
+          const vid = obj as VideoObject;
+          return (
+            <g key={vid.id}>
+              <rect
+                x={vid.x}
+                y={vid.y}
+                width={vid.width}
+                height={vid.height}
+                rx={8}
+                fill="#0f172a"
+                stroke="#38bdf8"
+                strokeWidth={3}
+                opacity={vid.opacity ?? 1}
+              />
+              {vid.posterDataUrl && (
+                <image
+                  href={vid.posterDataUrl}
+                  x={vid.x}
+                  y={vid.y}
+                  width={vid.width}
+                  height={vid.height}
+                  opacity={vid.opacity ?? 1}
+                />
+              )}
+              <circle
+                cx={vid.x + vid.width / 2}
+                cy={vid.y + vid.height / 2}
+                r={Math.min(vid.width, vid.height) * 0.14}
+                fill="rgba(15, 23, 42, 0.72)"
+                stroke="#ffffff"
+                strokeWidth={2}
+              />
+              <polygon
+                points={`${vid.x + vid.width / 2 - 12},${vid.y + vid.height / 2 - 18} ${vid.x + vid.width / 2 - 12},${vid.y + vid.height / 2 + 18} ${vid.x + vid.width / 2 + 20},${vid.y + vid.height / 2}`}
+                fill="#ffffff"
+              />
+            </g>
+          );
+        }
         return null;
       })}
     </svg>
@@ -258,6 +298,22 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
   // Drag and drop slide reordering (Requirement 5)
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+
+  const activeCardRef = useRef<HTMLDivElement | null>(null);
+  const listContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Smoothly scroll ONLY the slide list container to center the active slide (no outer layout glitch)
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      const listEl = listContainerRef.current;
+      const cardEl = activeCardRef.current;
+      if (listEl && cardEl) {
+        const targetTop = cardEl.offsetTop - listEl.clientHeight / 2 + cardEl.clientHeight / 2;
+        listEl.scrollTop = Math.max(0, targetTop);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [currentPageIndex]);
 
   const addPage = () => docDispatch({ type: 'ADD_PAGE', after: currentPageIndex });
 
@@ -447,7 +503,7 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
       )}
 
       {/* ─── Page Thumbnail List ─── */}
-      <div className="page-panel-list">
+      <div className="page-panel-list" ref={listContainerRef}>
         {lesson.pages.map((page, index) => {
           const isCurrent = index === currentPageIndex;
           const isSelected = selectedIndices.has(index);
@@ -457,7 +513,8 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
           return (
             <div
               key={page.id}
-              className={`page-thumb-card ${isCurrent ? 'active' : ''} ${isSelectMode && isSelected ? 'selected' : ''} ${draggedIndex === index ? 'dragging' : ''} ${dragOverIndex === index ? 'drag-over' : ''}`}
+              ref={isCurrent ? activeCardRef : undefined}
+              className={`page-thumb-card compact-slide-card ${isCurrent ? 'active' : ''} ${isSelectMode && isSelected ? 'selected' : ''} ${draggedIndex === index ? 'dragging' : ''} ${dragOverIndex === index ? 'drag-over' : ''}`}
               onClick={() => {
                 if (isSelectMode) {
                   toggleSelectSlide(index);
@@ -501,7 +558,7 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
               }}
               role="button"
               tabIndex={0}
-              aria-label={`Page ${index + 1}: ${page.title}`}
+              aria-label={`Slide ${index + 1}`}
               aria-current={isCurrent}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -513,83 +570,84 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
                 }
               }}
             >
-              {/* Card Header: Checkbox (Select Mode), Page Number, Title & Actions */}
-              <div className="page-card-top">
-                {isSelectMode && (
-                  <input
-                    type="checkbox"
-                    className="page-card-checkbox"
-                    checked={isSelected}
-                    onChange={(e) => {
-                      e.stopPropagation();
-                      toggleSelectSlide(index);
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                    title="Select slide"
-                  />
-                )}
-                <span className="page-index-badge">{index + 1}</span>
+              <div className="compact-slide-row">
+                {/* Left Indicator: Active triangle or Multi-select checkbox */}
+                <div className="compact-slide-left">
+                  {isSelectMode ? (
+                    <input
+                      type="checkbox"
+                      className="page-card-checkbox"
+                      checked={isSelected}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        toggleSelectSlide(index);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      title="Select slide"
+                    />
+                  ) : (
+                    <span className={`compact-active-triangle ${isCurrent ? 'visible' : ''}`} aria-hidden="true">
+                      ▶
+                    </span>
+                  )}
+                </div>
 
-                {editingIndex === index ? (
-                  <input
-                    type="text"
-                    value={editTitle}
-                    autoFocus
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    onBlur={() => submitRename(index)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') submitRename(index);
-                      if (e.key === 'Escape') setEditingIndex(null);
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                    className="page-inline-rename-input"
-                  />
-                ) : (
-                  <span
-                    className="page-card-title"
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      startRename(index, page.title);
-                    }}
-                    title="Double-click to rename"
-                  >
-                    {page.title}
-                  </span>
-                )}
+                {/* Center: 16:9 Thumbnail with Bottom-Right Corner Action Icons (+, Copy, Delete) */}
+                <div className={`page-thumbnail-viewport ${isCurrent ? 'active' : ''}`}>
+                  {renderPageThumbnailSvg(page)}
 
-                {/* Duplicate Slide button (Requirement 1) */}
-                <button
-                  className="page-mini-action-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    duplicatePage(index);
-                  }}
-                  title="Duplicate slide"
-                  aria-label={`Duplicate slide ${index + 1}`}
-                >
-                  📋
-                </button>
+                  <div className="thumb-corner-actions" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="thumb-corner-btn"
+                      onClick={() => docDispatch({ type: 'ADD_PAGE', after: index })}
+                      title="Insert new slide after"
+                      aria-label={`Insert slide after ${index + 1}`}
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round">
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                    </button>
 
-                <button
-                  className="page-mini-action-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startRename(index, page.title);
-                  }}
-                  title="Rename slide"
-                >
-                  ✏️
-                </button>
+                    <button
+                      type="button"
+                      className="thumb-corner-btn"
+                      onClick={() => duplicatePage(index)}
+                      title="Copy / Duplicate slide"
+                      aria-label={`Duplicate slide ${index + 1}`}
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="9" y="9" width="13" height="13" rx="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                    </button>
+
+                    {lesson.pages.length > 1 && (
+                      <button
+                        type="button"
+                        className="thumb-corner-btn danger"
+                        onClick={() => deletePage(index)}
+                        title="Delete slide"
+                        aria-label={`Delete slide ${index + 1}`}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right: Clean Slide Number Only */}
+                <div className="compact-slide-number">
+                  {index + 1}
+                </div>
               </div>
 
-              {/* Visual Thumbnail */}
-              <div className={`page-thumbnail-viewport ${isCurrent ? 'active' : ''}`}>
-                {renderPageThumbnailSvg(page)}
-              </div>
-
-              {/* Card Footer: Transitions & Actions */}
-              <div className="page-card-bottom" onClick={(e) => e.stopPropagation()}>
-                {/* Transition Selector Pill */}
+              {/* Compact Footer on Active/Hover: Transition & Move Up/Down */}
+              <div className="page-card-bottom compact-footer" onClick={(e) => e.stopPropagation()}>
                 <div className="transition-selector-wrapper">
                   <button
                     className="transition-pill-btn"
@@ -619,7 +677,6 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
                   )}
                 </div>
 
-                {/* Quick actions: Reorder, Duplicate & Delete */}
                 <div className="page-card-actions">
                   <button
                     className="page-arrow-btn"
@@ -637,23 +694,6 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
                   >
                     ▼
                   </button>
-                  <button
-                    className="page-arrow-btn page-duplicate-btn"
-                    onClick={() => duplicatePage(index)}
-                    title="Duplicate slide"
-                    aria-label={`Duplicate slide ${index + 1}`}
-                  >
-                    📋
-                  </button>
-                  {lesson.pages.length > 1 && (
-                    <button
-                      className="page-card-delete-btn"
-                      onClick={() => deletePage(index)}
-                      title="Delete slide"
-                    >
-                      ✕
-                    </button>
-                  )}
                 </div>
               </div>
             </div>

@@ -4,7 +4,7 @@
  */
 
 import { jsPDF } from 'jspdf';
-import { LessonDocument, Page, CanvasObject, StrokeObject, ShapeObject, TextObject, ImageObject } from '../../shared/types';
+import { LessonDocument, Page, CanvasObject, StrokeObject, ShapeObject, TextObject, ImageObject, VideoObject } from '../../shared/types';
 import { isLatexSyntax, latexToSvgDataUrl } from './latexService';
 import { renderSubjectShape, isSubjectShape } from '../engine/subjectShapeRenderer';
 import { isGeometryInstrument, renderGeometryInstrument } from '../engine/geometryInstrumentRenderer';
@@ -154,8 +154,8 @@ export function getPageContentBounds(page: Page, safetyMargin = 32): PageBounds 
       objMaxX = Math.max(objMaxX, b.maxX);
       objMaxY = Math.max(objMaxY, b.maxY);
       foundAny = true;
-    } else if (obj.type === 'image') {
-      const img = obj as ImageObject;
+    } else if (obj.type === 'image' || obj.type === 'video') {
+      const img = obj as ImageObject | VideoObject;
       const b = getRotatedBounds(img.x, img.y, img.width || 100, img.height || 100, img.rotation);
       objMinX = Math.min(objMinX, b.minX);
       objMinY = Math.min(objMinY, b.minY);
@@ -376,6 +376,24 @@ export async function renderPageToCanvas(
         await renderText(ctx, obj as TextObject);
       } else if (obj.type === 'image') {
         await renderImage(ctx, obj as ImageObject);
+      } else if (obj.type === 'video') {
+        const vid = obj as VideoObject;
+        if (vid.posterDataUrl) {
+          await renderImage(ctx, {
+            id: vid.id,
+            type: 'image',
+            x: vid.x,
+            y: vid.y,
+            width: vid.width,
+            height: vid.height,
+            rotation: vid.rotation,
+            filePath: vid.filePath,
+            dataUrl: vid.posterDataUrl,
+            opacity: vid.opacity,
+            locked: vid.locked,
+            layerId: vid.layerId,
+          });
+        }
       } else if (obj.type === 'group') {
         const group = obj as any;
         const children = group.objects || group.children || [];

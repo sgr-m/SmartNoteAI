@@ -9,9 +9,10 @@
  * - Separate BrowserWindows for overlay/annotation (future milestone)
  */
 
-import { app, BrowserWindow, ipcMain, shell, dialog, Menu, nativeTheme, screen, nativeImage, clipboard } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog, Menu, nativeTheme, screen, nativeImage, clipboard, protocol, net } from 'electron';
 import path from 'path';
 import fs from 'fs';
+import { pathToFileURL } from 'url';
 import { setupIpcHandlers, getIsDocumentDirty, getIsForceQuitting, setIsForceQuitting } from './ipc/ipcHandlers';
 import { DatabaseService } from './services/DatabaseService';
 import { SettingsService } from './services/SettingsService';
@@ -29,6 +30,19 @@ if (!gotTheLock) {
   // Windows App User Model ID ensures pinned shortcuts and taskbar group to SmartNoteAI
   app.setAppUserModelId('com.smartnoteai.app');
 }
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'smartboard-media',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      bypassCSP: true,
+    },
+  },
+]);
 
 // ─── Dev vs Production Mode ────────────────────────────────────────────────
 const isDev = !app.isPackaged;
@@ -427,6 +441,20 @@ app.on('second-instance', (_event, commandLine, workingDirectory) => {
       }
     });
 
+    // Register smartboard-media:// protocol for local video/audio streaming with Range support
+    protocol.handle('smartboard-media', (request) => {
+      try {
+        const url = new URL(request.url);
+        const targetPath = url.searchParams.get('path');
+        if (!targetPath || !fs.existsSync(targetPath)) {
+          return new Response('Media file not found', { status: 404 });
+        }
+        return net.fetch(pathToFileURL(targetPath).toString(), request);
+      } catch {
+        return new Response('Invalid media URL', { status: 400 });
+      }
+    });
+
     // Set application menu
     setupApplicationMenu();
   });
@@ -459,8 +487,8 @@ function setupApplicationMenu(): void {
     {
       label: 'Edit',
       submenu: [
-        { label: 'Undo', accelerator: 'CmdOrCtrl+Z', click: () => mainWindow?.webContents.send('menu:edit:undo') },
-        { label: 'Redo', accelerator: 'CmdOrCtrl+Shift+Z', click: () => mainWindow?.webContents.send('menu:edit:redo') },
+        { label: 'Undo', click: () => mainWindow?.webContents.send('menu:edit:undo') },
+        { label: 'Redo', click: () => mainWindow?.webContents.send('menu:edit:redo') },
         { type: 'separator' },
         { role: 'cut' },
         { role: 'copy' },
