@@ -7,6 +7,7 @@
 import { renderLatexHtml, KATEX_SVG_CSS } from './latexService';
 
 const htmlImageCache = new Map<string, HTMLImageElement>();
+const pendingHtmlCallbacks = new Map<string, Set<() => void>>();
 const htmlSizeCache = new Map<string, { width: number; height: number }>();
 
 let measureDiv: HTMLDivElement | null = null;
@@ -192,6 +193,7 @@ export function htmlToSvgDataUrl(
   const h = Math.max(30, Math.round(height));
   const innerHtml = sanitizeHtmlForSvg(htmlContent);
 
+  const safeFontFamily = (fontFamily || 'Inter, system-ui, -apple-system, sans-serif').replace(/"/g, "'");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
     <style>
       /* <![CDATA[ */
@@ -203,7 +205,7 @@ export function htmlToSvgDataUrl(
       /* ]]> */
     </style>
     <foreignObject x="0" y="0" width="${w}" height="${h}">
-      <div xmlns="http://www.w3.org/1999/xhtml" style="color: ${color}; font-family: ${fontFamily || 'Inter, system-ui, -apple-system, sans-serif'}; font-size: ${Math.round(fontSize)}px; line-height: ${lineHeight}; text-align: ${textAlign}; width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; padding: 0.5% !important;">
+      <div xmlns="http://www.w3.org/1999/xhtml" style="color: ${color}; font-family: ${safeFontFamily}; font-size: ${Math.round(fontSize)}px; line-height: ${lineHeight}; text-align: ${textAlign}; width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; padding: 0.5% !important;">
         ${innerHtml}
       </div>
     </foreignObject>
@@ -230,13 +232,28 @@ export function getCachedHtmlImage(
   const roundedFont = Math.max(12, Math.round(fontSize));
   const cacheKey = `${id}_${color}_${roundedFont}_${Math.round(width)}_${Math.round(height)}_${textAlign}_${lineHeight}_${htmlContent}`;
 
-  const existing = htmlImageCache.get(cacheKey);
-  if (existing && existing.complete && existing.naturalWidth > 0) {
-    return existing;
+  let existing = htmlImageCache.get(cacheKey);
+  if (existing && existing.complete) {
+    if (existing.naturalWidth > 0) {
+      return existing;
+    }
+    // Evict broken/zero-width entry so a fresh load can proceed
+    htmlImageCache.delete(cacheKey);
+    pendingHtmlCallbacks.delete(cacheKey);
+    existing = undefined;
   }
 
   if (typeof Image === 'undefined') {
     return null;
+  }
+
+  if (onLoadCallback) {
+    let callbacks = pendingHtmlCallbacks.get(cacheKey);
+    if (!callbacks) {
+      callbacks = new Set();
+      pendingHtmlCallbacks.set(cacheKey, callbacks);
+    }
+    callbacks.add(onLoadCallback);
   }
 
   if (!existing) {
@@ -247,18 +264,32 @@ export function getCachedHtmlImage(
     const targetH = Math.max(60, Math.round(height * scale));
     const targetFont = Math.round(roundedFont * scale);
 
-    img.src = htmlToSvgDataUrl(htmlContent, color, targetFont, fontFamily, targetW, targetH, textAlign, lineHeight);
-    img.onload = () => {
-      onLoadCallback?.();
+    const flushCallbacks = () => {
+      const callbacks = pendingHtmlCallbacks.get(cacheKey);
+      pendingHtmlCallbacks.delete(cacheKey);
+      if (callbacks) {
+        callbacks.forEach((cb) => {
+          try {
+            cb();
+          } catch (err) {
+            console.warn('HTML SVG onload callback error', err);
+          }
+        });
+      }
     };
+
+    img.onload = flushCallbacks;
     img.onerror = (e) => {
       console.warn('Failed to load HTML SVG image', e);
       htmlImageCache.delete(cacheKey);
+      pendingHtmlCallbacks.delete(cacheKey);
     };
 
     htmlImageCache.set(cacheKey, img);
+    img.src = htmlToSvgDataUrl(htmlContent, color, targetFont, fontFamily, targetW, targetH, textAlign, lineHeight);
 
     if (img.complete && img.naturalWidth > 0) {
+      flushCallbacks();
       return img;
     }
   }

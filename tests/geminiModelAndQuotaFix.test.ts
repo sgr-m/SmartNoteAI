@@ -84,7 +84,7 @@ describe('Gemini model discovery, quota resilience & account-switch fixes', () =
     expect(fallbacks[0]).toBe('gemini-2.5-flash');
     expect(fallbacks).toContain('gemini-2.5-flash-lite');
     expect(fallbacks).not.toContain('gemini-2.5-computer-use-preview-10-2025');
-    expect(fallbacks).not.toContain('gemini-2.5-pro');
+    expect(fallbacks.indexOf('gemini-2.5-flash')).toBeLessThan(fallbacks.indexOf('gemini-2.5-pro'));
   });
 
   it('retries the same model without google_search when grounding triggers 429 or 403 on free tier', async () => {
@@ -246,6 +246,57 @@ describe('Gemini model discovery, quota resilience & account-switch fixes', () =
     await manager.saveApiKey('gemini', 'AIzaNewAccountKey');
     expect(saveApiKeyMock).toHaveBeenCalledWith('gemini', 'AIzaNewAccountKey');
     expect(localStorage.getItem('smartboard_discovered_models_gemini')).toBeNull();
+  });
+
+  it('normalizes malformed Gemini custom endpoints to valid v1beta/v1alpha base URLs and supports gemini-4-hydrogen & gemini-3.8-flash', async () => {
+    const { normalizeGeminiEndpoint } = await import('../src/shared/geminiModelUtils');
+
+    expect(normalizeGeminiEndpoint('')).toBe('https://generativelanguage.googleapis.com/v1beta');
+    expect(normalizeGeminiEndpoint('https://generativelanguage.googleapis.com')).toBe(
+      'https://generativelanguage.googleapis.com/v1beta'
+    );
+    expect(normalizeGeminiEndpoint('https://generativelanguage.googleapis.com/v1beta/models')).toBe(
+      'https://generativelanguage.googleapis.com/v1beta'
+    );
+    expect(normalizeGeminiEndpoint('https://generativelanguage.googleapis.com/v1beta/openai/')).toBe(
+      'https://generativelanguage.googleapis.com/v1beta'
+    );
+    expect(normalizeGeminiEndpoint('https://generativelanguage.googleapis.com/v1alpha')).toBe(
+      'https://generativelanguage.googleapis.com/v1alpha'
+    );
+
+    expect(isSupportedGeminiChatModel('gemini-4-hydrogen')).toBe(true);
+    expect(isSupportedGeminiChatModel('gemini-3.8-flash')).toBe(true);
+  });
+
+  it('retries transient 503 high-demand errors and falls back across live-discovered Flash and Pro models', async () => {
+    const calls: string[] = [];
+    const result = await runGeminiGenerateWithFallback({
+      requestedModel: 'gemini-4-hydrogen',
+      enableWebSearch: false,
+      fetchModels: async () => ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+      invokeModel: async (model) => {
+        calls.push(model);
+        if (model === 'gemini-2.5-pro') {
+          return { ok: true, text: 'Pointers in C explained!' };
+        }
+        return {
+          ok: false,
+          status: 503,
+          error: 'This model is currently experiencing high demand.',
+        };
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.model).toBe('gemini-2.5-pro');
+      expect(result.attempt.text).toBe('Pointers in C explained!');
+    }
+    // Primary 503 was retried once, then Flash models, then Pro model succeeded
+    expect(calls.filter((m) => m === 'gemini-4-hydrogen').length).toBe(2);
+    expect(calls).toContain('gemini-2.5-flash');
+    expect(calls).toContain('gemini-2.5-pro');
   });
 });
 

@@ -9,6 +9,7 @@ import {
   GEMINI_DEFAULT_MODEL as SHARED_GEMINI_DEFAULT_MODEL,
   GeminiAttemptOutcome,
   isSupportedGeminiChatModel,
+  normalizeGeminiEndpoint,
   normalizeGeminiModelId,
   runGeminiGenerateWithFallback,
   sortGeminiModels,
@@ -44,8 +45,7 @@ export class GeminiAdapter implements AIProviderAdapter {
   readonly defaultModel: string = GEMINI_DEFAULT_MODEL;
 
   private resolveEndpoint(endpoint?: string): string {
-    const raw = endpoint?.trim() || this.defaultEndpoint;
-    return raw.replace(/\/+$/, '');
+    return normalizeGeminiEndpoint(endpoint);
   }
 
   private cleanModelId(model: string): string {
@@ -272,6 +272,10 @@ export class GeminiAdapter implements AIProviderAdapter {
       requestedModel: request.model || this.defaultModel,
       enableWebSearch: false,
       signal: request.signal,
+      fetchModels: () =>
+        this.listModels({ apiKey, endpoint, timeoutMs: 6000, signal: request.signal })
+          .then((ms) => ms.map((m) => m.id))
+          .catch(() => []),
       invokeModel: (targetModel) =>
         this.invokeGenerateContent({
           endpoint,

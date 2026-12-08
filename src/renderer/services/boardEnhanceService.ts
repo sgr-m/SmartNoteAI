@@ -863,12 +863,41 @@ function generateOnlinePresentationStyle(params: {
 
     case 'body':
     default: {
+      const cleanBody = content.replace(/^[🚩📌\s]+/, '').trim();
+      // If text is already HTML, preserve it; otherwise wrap in a crisp presentation card so Enhance always upgrades visuals
+      if (/^\s*</.test(cleanBody)) {
+        return {
+          content: normalizeGeneratedHtml(cleanBody),
+          fontSize: userFontSize || 26,
+          color: palette.body,
+          fontWeight: 400,
+          isMarkdown: false,
+          isHtml: true,
+        };
+      }
+      const boldedLines = enhanceTextBolding(cleanBody)
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((l) =>
+          l.replace(/\*\*(.+?)\*\*/g, `<strong style="color: ${isDark ? '#38bdf8' : '#0284c7'};">$1</strong>`)
+        );
+      const bodyHtml = boldedLines
+        .map((l) => `<div style="margin-bottom: 6px; line-height: 1.45;">${l}</div>`)
+        .join('');
+      const cardBg = isDark ? 'rgba(15, 23, 42, 0.72)' : 'rgba(248, 250, 252, 0.92)';
+      const cardBorder = isDark ? 'rgba(56, 189, 248, 0.25)' : 'rgba(2, 132, 199, 0.25)';
+      const accentColor = isDark ? '#38bdf8' : '#0284c7';
+      const styledCard = normalizeGeneratedHtml(
+        `<div style="font-family: 'Inter', system-ui, -apple-system, sans-serif; background: ${cardBg}; border: 1px solid ${cardBorder}; border-left: 5px solid ${accentColor}; border-radius: 10px; padding: 14px 20px; color: ${palette.body}; box-sizing: border-box;">${bodyHtml || cleanBody}</div>`
+      );
       return {
-        content: enhanceTextBolding(content.replace(/^[🚩📌\s]+/, '').trim()),
-        fontSize: 24,
-        color: palette.body, // '#e2e8f0' crisp chalk off-white, NEVER yellow!
+        content: styledCard,
+        fontSize: userFontSize || 26,
+        color: palette.body,
         fontWeight: 400,
-        isMarkdown: true,
+        isMarkdown: false,
+        isHtml: true,
       };
     }
   }
@@ -958,11 +987,13 @@ export async function enhanceIndividualTextWithAI(
       prompt,
       systemPrompt: masterEnhanceTextPrompt || 'You are SmartNoteAI Visual Presentation Engine. Return only valid JSON for text styling.',
       temperature: 0.4,
-      timeoutMs: 14000,
+      timeoutMs: 35000,
     });
 
     if (res && res.success && res.data && res.data.content) {
       aiResult = res.data;
+    } else if (res && !res.success) {
+      console.warn('AI provider text enhancement returned error, falling back to local visual designer:', res.error);
     }
   } catch (err) {
     console.warn('AI provider text enhancement call failed, falling back to local visual designer:', err);

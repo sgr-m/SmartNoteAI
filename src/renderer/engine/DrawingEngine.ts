@@ -2156,7 +2156,7 @@ export class DrawingEngine {
 
   // ─── Selection, Handle Hit Testing & Resizing ─────────────────────────────
 
-  private hitTest(pt: Point): CanvasObject | null {
+  public hitTest(pt: Point): CanvasObject | null {
     const getEffectiveOrder = (obj: CanvasObject): number => {
       if (obj.layerId === 'drawing' || obj.type === 'stroke') {
         const ord = this.layersMap.get(obj.layerId)?.order;

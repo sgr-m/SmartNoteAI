@@ -552,8 +552,8 @@ export function Shell(): React.ReactElement {
         posY = Math.max(40, canvasH - targetH - 40);
       }
     } else {
-      posX = Math.max(0, posX);
-      posY = Math.max(0, posY);
+      posX = Math.max(20, Math.min(canvasW - 220, posX));
+      posY = Math.max(20, Math.min(canvasH - 100, posY));
     }
 
     const mode = isFormula
@@ -1054,18 +1054,11 @@ export function Shell(): React.ReactElement {
       )}
 
       <div className="shell-body">
-        {/* Whiteboard Canvas fills the workspace (shrinks when chat is open, preserving aspect ratio) */}
+        {/* Whiteboard Canvas fills the full workspace; AI chatbox overlays on the right so presentation layout never shrinks */}
         <div
           className={`shell-workspace ${showAIChat ? 'chat-open' : ''}`}
           style={{
             backgroundColor: docState.lesson.pages[docState.currentPageIndex]?.background?.color || '#1b4332',
-            ...(showAIChat
-              ? {
-                  width: `calc(100% - ${chatWidth}px)`,
-                  maxWidth: `calc(100% - ${chatWidth}px)`,
-                  flex: `0 0 calc(100% - ${chatWidth}px)`,
-                }
-              : {}),
           }}
         >
           <WhiteboardCanvas onAskAI={handleAskAI} onEnhanceBoard={handleEnhanceSlide} />

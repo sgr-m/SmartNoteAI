@@ -15,6 +15,7 @@ import {
   GEMINI_RECOMMENDED_FALLBACK_MODELS,
   GeminiAttemptOutcome,
   isSupportedGeminiChatModel,
+  normalizeGeminiEndpoint,
   normalizeGeminiModelId,
   runGeminiGenerateWithFallback,
   sortGeminiModels,
@@ -928,11 +929,13 @@ function isOpenAICompatibleProvider(provider: string): boolean {
 }
 
 function resolveAIEndpoint(provider: string, customEndpoint?: string): string {
+  const norm = provider.trim().toLowerCase();
+  if (norm === 'gemini') {
+    return normalizeGeminiEndpoint(customEndpoint);
+  }
   if (customEndpoint && customEndpoint.trim().length > 0) {
     return customEndpoint.trim().replace(/\/+$/, '');
   }
-  const norm = provider.trim().toLowerCase();
-  if (norm === 'gemini') return 'https://generativelanguage.googleapis.com/v1beta';
   if (norm === 'ollama') return 'http://127.0.0.1:11434';
   if (norm === 'kimi' || norm === 'moonshot') return 'https://api.moonshot.cn/v1';
   if (norm === 'deepseek') return 'https://api.deepseek.com';
@@ -1206,11 +1209,11 @@ async function getGeminiModelIdsForFallback(
   customEndpoint?: string
 ): Promise<string[]> {
   const cached = getGeminiDiscoveredModelsCache(endpoint, apiKey);
-  if (cached) return cached;
+  if (cached && cached.length > 0) return cached;
   try {
     const models = await executeProviderListModels('gemini', apiKey, {
       customEndpoint,
-      timeoutMs: 4500,
+      timeoutMs: 6000,
     });
     return models.map((m) => m.id);
   } catch {
@@ -1254,22 +1257,36 @@ async function executeMainProcessGeminiGenerate(params: {
         ? { ...bodyPayload, tools: [{ google_search: {} }] }
         : bodyPayload;
       try {
-        const attemptRes = await fetch(
-          `${endpoint}/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: 'POST',
-            headers: {
-              'x-goog-api-key': apiKey,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(payloadToSend),
-            signal: subController.signal,
+        const callEndpoint = async (ep: string) =>
+          fetch(
+            `${ep}/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: {
+                'x-goog-api-key': apiKey,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(payloadToSend),
+              signal: subController.signal,
+            }
+          );
+
+        let attemptRes = await callEndpoint(endpoint);
+        // If a preview/new Gemini model returns 404 on v1beta, retry v1alpha on Google's API host
+        if (attemptRes.status === 404 && /generativelanguage\.googleapis\.com\/v1beta$/i.test(endpoint)) {
+          const alphaEndpoint = endpoint.replace(/\/v1beta$/i, '/v1alpha');
+          const alphaRes = await callEndpoint(alphaEndpoint);
+          if (alphaRes.ok || alphaRes.status !== 404) {
+            attemptRes = alphaRes;
           }
-        );
+        }
+
         if (attemptRes.ok) {
           const json = (await attemptRes.json()) as any;
           const candidate = json?.candidates?.[0];
-          const text = candidate?.content?.parts?.map((p: any) => p?.text || '').join('') || '';
+          const parts: any[] = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+          const nonThoughtText = parts.filter((p) => !p?.thought).map((p) => p?.text || '').join('');
+          const text = nonThoughtText || parts.map((p) => p?.text || '').join('');
           const rawChunks = candidate?.groundingMetadata?.groundingChunks;
           const groundingSources: Array<{ title: string; url: string }> = Array.isArray(rawChunks)
             ? rawChunks
@@ -1283,7 +1300,14 @@ async function executeMainProcessGeminiGenerate(params: {
           return { ok: true, text, meta: { groundingSources } };
         }
         const errBody = await attemptRes.text().catch(() => '');
-        return { ok: false, status: attemptRes.status, error: errBody || attemptRes.statusText };
+        let parsedMsg = '';
+        try {
+          const errJson = JSON.parse(errBody);
+          parsedMsg = errJson?.error?.message || '';
+        } catch {
+          // ignore non-JSON error body
+        }
+        return { ok: false, status: attemptRes.status, error: parsedMsg || errBody || attemptRes.statusText };
       } catch (err: any) {
         return { ok: false, error: err?.message || String(err) };
       } finally {

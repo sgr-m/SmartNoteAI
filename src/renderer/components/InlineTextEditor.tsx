@@ -267,13 +267,26 @@ export function InlineTextEditor({
   const screenLeft = (initialPoint.x + panX) * zoom;
   const screenTop = (initialPoint.y + panY) * zoom;
 
-  // Auto-focus textarea immediately on mount
+  // Auto-focus active text input immediately on mount and after dblclick/drag-drop focus settles
   useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.focus();
-      const len = textareaRef.current.value.length;
-      textareaRef.current.setSelectionRange(len, len);
-    }
+    const focusActiveInput = () => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        const len = textareaRef.current.value.length;
+        textareaRef.current.setSelectionRange(len, len);
+        return;
+      }
+      const treeInput = editorBoxRef.current?.querySelector('.html-tree-text-input') as HTMLTextAreaElement | null;
+      if (treeInput) {
+        treeInput.focus();
+        const len = treeInput.value.length;
+        treeInput.setSelectionRange(len, len);
+      }
+    };
+
+    focusActiveInput();
+    const rafId = requestAnimationFrame(focusActiveInput);
+    return () => cancelAnimationFrame(rafId);
   }, []);
 
   // Auto-resize textarea to fit text (bounded so lines never pop out of canvas)
@@ -581,6 +594,18 @@ export function InlineTextEditor({
           className="inline-board-text-container"
           style={{
             backgroundColor: backgroundColor !== 'transparent' ? backgroundColor : 'rgba(15, 23, 42, 0.45)',
+          }}
+          onClick={(e) => {
+            const targetEl = e.target as HTMLElement | null;
+            if (targetEl?.closest('textarea, input, button, select, .html-tree-arrow-btn, .html-tree-tag-pill')) {
+              return;
+            }
+            if (textareaRef.current) {
+              textareaRef.current.focus();
+            } else {
+              const treeInput = editorBoxRef.current?.querySelector('.html-tree-text-input') as HTMLTextAreaElement | null;
+              treeInput?.focus();
+            }
           }}
         >
           {isHtmlMode ? (

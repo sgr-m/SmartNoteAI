@@ -80,6 +80,8 @@ export const GEMINI_RECOMMENDED_FALLBACK_MODELS: readonly string[] = [
   'gemini-2.0-flash-lite',
   'gemini-flash-latest',
   'gemini-flash-lite-latest',
+  'gemini-2.5-pro',
+  'gemini-pro-latest',
   'gemini-1.5-flash',
 ];
 
@@ -113,9 +115,31 @@ export const GEMINI_LEGACY_PHANTOM_MODEL_IDS = new Set([
   'gemini-3.5-flash',
   'gemini-3.5-flash-lite',
   'gemini-3.6-flash',
-  'gemini-3.8-flash',
   'gemini-4-argon',
 ]);
+
+/**
+ * Normalizes a Google Gemini API base endpoint so common misconfigurations
+ * (e.g. missing `/v1beta`, trailing `/models`, `/openai`, or `/v1beta/openai`)
+ * never produce 404 Not Found across all Gemini models.
+ */
+export function normalizeGeminiEndpoint(customEndpoint?: string | null): string {
+  const DEFAULT_EP = 'https://generativelanguage.googleapis.com/v1beta';
+  const raw = (customEndpoint || '').trim().replace(/\/+$/, '');
+  if (!raw) return DEFAULT_EP;
+
+  if (/generativelanguage\.googleapis\.com/i.test(raw)) {
+    const versionMatch = raw.match(/^(https?:\/\/generativelanguage\.googleapis\.com)(?:\/(v1beta|v1alpha|v1))?/i);
+    if (versionMatch) {
+      const origin = versionMatch[1];
+      const ver = versionMatch[2] || 'v1beta';
+      return `${origin}/${ver}`;
+    }
+    return DEFAULT_EP;
+  }
+
+  return raw.replace(/\/models$/i, '');
+}
 
 /**
  * Extracts the bare Gemini model ID from a raw model string, display label such as
@@ -268,21 +292,28 @@ export function pickBestGeminiDefaultModel(discoveredIds: readonly string[]): st
 export function buildGeminiFallbackCandidates(
   primaryModel: string,
   discoveredIds?: readonly string[],
-  maxCandidates = 6
+  maxCandidates = 12
 ): string[] {
   const cleanPrimary = normalizeGeminiModelId(primaryModel).toLowerCase();
   const seen = new Set<string>([cleanPrimary]);
   const result: string[] = [];
+  const discoveredSet = new Set(
+    (discoveredIds || []).map((id) => normalizeGeminiModelId(id).toLowerCase()).filter(Boolean)
+  );
 
-  const pushIfNew = (candidate: string) => {
+  const pushIfNew = (candidate: string, allowPhantom = false) => {
     const norm = normalizeGeminiModelId(candidate);
     const lower = norm.toLowerCase();
     if (!norm || seen.has(lower) || !isSupportedGeminiChatModel(norm)) return;
+    if (!allowPhantom && GEMINI_LEGACY_PHANTOM_MODEL_IDS.has(lower) && !discoveredSet.has(lower)) {
+      return;
+    }
     seen.add(lower);
     result.push(norm);
   };
 
   if (Array.isArray(discoveredIds) && discoveredIds.length > 0) {
+    // Tier 1: Live-discovered Flash models
     const flashDiscovered = sortGeminiModels(
       discoveredIds
         .map((id) => normalizeGeminiModelId(id))
@@ -290,10 +321,22 @@ export function buildGeminiFallbackCandidates(
         .map((id) => ({ id }))
     );
     for (const item of flashDiscovered) {
-      pushIfNew(item.id);
+      pushIfNew(item.id, true);
+    }
+
+    // Tier 2: All other live-discovered chat models (Pro, newer generation models, etc.)
+    const otherDiscovered = sortGeminiModels(
+      discoveredIds
+        .map((id) => normalizeGeminiModelId(id))
+        .filter((id) => isSupportedGeminiChatModel(id) && !isFreeTierPreferredGeminiModel(id))
+        .map((id) => ({ id }))
+    );
+    for (const item of otherDiscovered) {
+      pushIfNew(item.id, true);
     }
   }
 
+  // Tier 3: Curated recommended fallback models
   for (const fallback of GEMINI_RECOMMENDED_FALLBACK_MODELS) {
     pushIfNew(fallback);
   }
@@ -396,6 +439,29 @@ export async function runGeminiGenerateWithFallback<TMeta = Record<string, unkno
       primaryError: effectivePrimaryError,
       attemptedFallbacks: [],
     };
+  }
+
+  // Brief retry on transient 503 ("high demand") before falling back to other models
+  if (primaryAttempt.status === 503 && !signal?.aborted) {
+    await new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, 450);
+      signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+    });
+    if (!signal?.aborted) {
+      const retryAttempt = await invokeModel(cleanModel, enableWebSearch);
+      if (hasContent(retryAttempt)) {
+        return {
+          ok: true,
+          model: cleanModel,
+          attempt: retryAttempt,
+          usedFallback: false,
+          groundingDisabledOnRetry: false,
+        };
+      }
+      if (retryAttempt.error) {
+        effectivePrimaryError = retryAttempt.error;
+      }
+    }
   }
 
   // If Google Search grounding was attached and the request failed (including 429 Free Tier

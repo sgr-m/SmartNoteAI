@@ -679,14 +679,20 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
   const handleTextClick = useCallback((pos: Point) => {
     const page = currentPageRef.current;
     if (page) {
-      // Check if clicking directly on an existing text object (search topmost first)
-      const hitText = [...page.objects].reverse().find((obj) => {
+      // Check if clicking directly on an existing text object (search topmost first, with engine hitTest fallback)
+      let hitText = [...page.objects].reverse().find((obj) => {
         if (obj.type !== 'text') return false;
         const t = obj as TextObject;
         const tw = t.width || 200;
         const th = t.height || 40;
         return pos.x >= t.x && pos.x <= t.x + tw && pos.y >= t.y && pos.y <= t.y + th;
       }) as TextObject | undefined;
+      if (!hitText && engineRef.current) {
+        const engineHit = engineRef.current.hitTest(pos);
+        if (engineHit?.type === 'text') {
+          hitText = engineHit as TextObject;
+        }
+      }
 
       if (hitText) {
         setSelectedObject(hitText);
@@ -976,13 +982,19 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         }
       }
 
-      const hitText = [...page.objects].reverse().find((obj) => {
+      let hitText = [...page.objects].reverse().find((obj) => {
         if (obj.type !== 'text') return false;
         const t = obj as TextObject;
         const tw = t.width || 200;
         const th = t.height || 40;
         return docX >= t.x && docX <= t.x + tw && docY >= t.y && docY <= t.y + th;
       }) as TextObject | undefined;
+      if (!hitText && engineRef.current) {
+        const engineHit = engineRef.current.hitTest({ x: docX, y: docY });
+        if (engineHit?.type === 'text') {
+          hitText = engineHit as TextObject;
+        }
+      }
 
       if (hitText) {
         e.preventDefault();
@@ -2509,7 +2521,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
             if (engineRef.current && currentPageRef.current) {
               const nextObjs = currentPageRef.current.objects.map((o) => (o.id === updated.id ? updated : o));
               engineRef.current.setSelectedObject(updated);
-              engineRef.current.redrawCommitted(nextObjs, updated.id, updated);
+              engineRef.current.redrawCommitted(nextObjs, updated.id, updated, true);
             }
           },
           undo() {
@@ -2524,6 +2536,9 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         });
         engineRef.current?.requestActiveRender();
         engineRef.current?.requestCommittedRender();
+        if (result.message) {
+          setToastMessage(result.message);
+        }
 
         // Auto-name presentation from slide headings if currently untitled
         autoNamePresentationIfUntitled(docState.lesson, docDispatch, {
