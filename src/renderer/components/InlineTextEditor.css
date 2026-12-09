@@ -52,6 +52,11 @@
   margin: 0;
   caret-color: #38bdf8;
   cursor: text;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  position: relative;
+  z-index: 2;
   white-space: pre-wrap;
   word-break: break-word;
   overflow-wrap: break-word;

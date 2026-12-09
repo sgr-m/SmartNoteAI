@@ -908,7 +908,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
           target.isContentEditable ||
           target.getAttribute?.('contenteditable') === 'true' ||
           target.closest?.(
-            'textarea, [contenteditable="true"], .inline-text-editor-box, .board-typography-sidebar, .smartboard-text-modal'
+            'textarea, [contenteditable="true"], .inline-board-text-wrapper, .inline-board-text-container, .inline-typography-sidebar, .inline-text-editor-box, .board-typography-sidebar, .smartboard-text-modal'
           ));
       isDragFromInput = Boolean(isTextInput);
     };
@@ -918,9 +918,10 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     };
 
     const handleWindowClickCapture = (e: MouseEvent) => {
-      if (isDragFromInput) {
+      if (isDragFromInput && e.target === canvas) {
         e.stopPropagation();
       }
+      isDragFromInput = false;
     };
 
     const handleCanvasPointerDown = (e: PointerEvent) => {
@@ -942,12 +943,14 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
 
     window.addEventListener('pointerdown', handleWindowPointerDown, { capture: true });
     window.addEventListener('pointerup', handleWindowPointerUp, { capture: true });
+    window.addEventListener('pointercancel', handleWindowPointerUp, { capture: true });
     window.addEventListener('click', handleWindowClickCapture, { capture: true });
     canvas.addEventListener('pointerdown', handleCanvasPointerDown, { capture: true });
 
     return () => {
       window.removeEventListener('pointerdown', handleWindowPointerDown, { capture: true });
       window.removeEventListener('pointerup', handleWindowPointerUp, { capture: true });
+      window.removeEventListener('pointercancel', handleWindowPointerUp, { capture: true });
       window.removeEventListener('click', handleWindowClickCapture, { capture: true });
       canvas.removeEventListener('pointerdown', handleCanvasPointerDown, { capture: true });
     };

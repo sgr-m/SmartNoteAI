@@ -584,7 +584,8 @@ export function InlineTextEditor({
           top: screenTop,
           width: `${maxAvailableWidth}px`,
           maxWidth: `${maxAvailableWidth}px`,
-          zIndex: 125,
+          zIndex: 200,
+          pointerEvents: 'auto',
         }}
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
@@ -650,6 +651,10 @@ export function InlineTextEditor({
                   className="inline-html-code-textarea"
                   placeholder='Type custom HTML & CSS (e.g. <div style="color: yellow">...</div>)...'
                   value={content}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.currentTarget.focus();
+                  }}
                   onDragStart={(e) => e.preventDefault()}
                   onChange={(e) => setContent(e.target.value)}
                   onKeyDown={handleKeyDown}
@@ -821,6 +826,10 @@ export function InlineTextEditor({
                   : 'Type here on board (Markdown supported: # Headings, **bold**, --- horizontal line)...'
               }
               value={content}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.currentTarget.focus();
+              }}
               onDragStart={(e) => e.preventDefault()}
               onChange={(e) => {
                 const val = e.target.value;

@@ -262,6 +262,13 @@ export class DrawingEngine {
   private handlePointerDown = (e: PointerEvent): void => {
     if (!e.isPrimary && e.pointerType === 'touch') return;
     this.callbacks.onInteractionStart?.();
+    if (this.activeTool === 'text') {
+      this.activePointerType = e.pointerType || 'mouse';
+      const docPt = this.eventToDocPoint(e);
+      this.currentPointerPos = docPt;
+      this.callbacks.onTextClick?.(docPt);
+      return;
+    }
     if (e.cancelable) e.preventDefault();
     this.activePointerType = e.pointerType || 'mouse';
     this.isPointerDown = true;
