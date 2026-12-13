@@ -4,8 +4,10 @@
  * Section 14 & 15: Milestone 4 — Presentations and desktop tools
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { TitleBar } from './TitleBar';
+import { WindowsUpgradeModal } from './WindowsUpgradeModal';
+import { isWebDemoMode } from '../utils/webDemoMode';
 import { Toolbar } from './Toolbar';
 import { WhiteboardCanvas } from './WhiteboardCanvas';
 import { PagePanel } from './PagePanel';
@@ -61,6 +63,14 @@ import './Shell.css';
 
 export function Shell(): React.ReactElement {
   const { docState, docDispatch, setToastMessage, setSelectedObject, setActiveTool, toolState, commandSystem } = useAppContext();
+  const webDemoMode = useMemo(() => isWebDemoMode(), []);
+  const [windowsUpgradeModal, setWindowsUpgradeModal] = useState<{
+    featureName: string;
+    featureDescription?: string;
+  } | null>(null);
+  const openWindowsUpgrade = useCallback((featureName: string, featureDescription?: string) => {
+    setWindowsUpgradeModal({ featureName, featureDescription });
+  }, []);
   const [showPagePanel, setShowPagePanel] = useState(false);
   const [isDockSwapped, setIsDockSwapped] = useState<boolean>(() => {
     try {
@@ -181,12 +191,19 @@ export function Shell(): React.ReactElement {
   }, []);
 
   const handleDesktop = useCallback(async () => {
+    if (webDemoMode) {
+      openWindowsUpgrade(
+        'Windows Desktop Overlay',
+        'Minimize the board and annotate directly over any Windows app or presentation in the Windows Desktop app.'
+      );
+      return;
+    }
     if (window.electronAPI) {
       await window.electronAPI.invoke('window:showDesktop', { isPresentationMode });
     } else {
       window.blur();
     }
-  }, [isPresentationMode]);
+  }, [isPresentationMode, webDemoMode, openWindowsUpgrade]);
 
   const handleReturnToBoard = useCallback(async () => {
     if (window.electronAPI) {
@@ -197,8 +214,12 @@ export function Shell(): React.ReactElement {
   }, []);
 
   const handleScreenshot = useCallback(() => {
+    if (webDemoMode) {
+      openWindowsUpgrade('Screenshot & Area Snip', 'Capture any screen region and insert it onto the board with one click in the Windows Desktop app.');
+      return;
+    }
     setShowScreenshotModal(true);
-  }, []);
+  }, [webDemoMode, openWindowsUpgrade]);
 
   // ─── Browser & AI Chat Assistant State & Callbacks ─────────────────────────
   const [showBrowser, setShowBrowser] = useState(false);
@@ -253,6 +274,13 @@ export function Shell(): React.ReactElement {
   }, [docState.lesson, docDispatch, setToastMessage]);
 
   const handleToggleAIChat = useCallback(() => {
+    if (webDemoMode) {
+      openWindowsUpgrade(
+        'AI Teaching Assistant Chatbox',
+        'Generate full lesson explanations, step-by-step math proofs, and drag-and-drop cards using Gemini, OpenAI, or local Ollama in the Windows Desktop app.'
+      );
+      return;
+    }
     setShowAIChat((prev) => {
       const willOpen = !prev;
       if (willOpen && isUntitledLesson(docState.lesson?.meta?.title)) {
@@ -262,9 +290,16 @@ export function Shell(): React.ReactElement {
       }
       return willOpen;
     });
-  }, [docState.lesson, docDispatch, setToastMessage]);
+  }, [docState.lesson, docDispatch, setToastMessage, webDemoMode, openWindowsUpgrade]);
 
   const handleAskAI = useCallback((text: string) => {
+    if (webDemoMode) {
+      openWindowsUpgrade(
+        'Ask AI Assistant',
+        'Get instant explanations and teaching notes from selected text on your canvas in the Windows Desktop app.'
+      );
+      return;
+    }
     setShowAIChat(true);
     setAskAiInitialQuery(text);
     if (isUntitledLesson(docState.lesson?.meta?.title)) {
@@ -272,7 +307,17 @@ export function Shell(): React.ReactElement {
         setToast: setToastMessage,
       }).catch(() => {});
     }
-  }, [docState.lesson, docDispatch, setToastMessage]);
+  }, [docState.lesson, docDispatch, setToastMessage, webDemoMode, openWindowsUpgrade]);
+
+  // Listen for browser demo upgrade prompts dispatched by canvas tools
+  useEffect(() => {
+    const onUpgradeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ featureName?: string; featureDescription?: string }>).detail;
+      openWindowsUpgrade(detail?.featureName || 'Desktop Feature', detail?.featureDescription);
+    };
+    window.addEventListener('smartboard:web-demo-upgrade', onUpgradeEvent);
+    return () => window.removeEventListener('smartboard:web-demo-upgrade', onUpgradeEvent);
+  }, [openWindowsUpgrade]);
 
   // Window event listener for canvas quick Ask AI buttons
   useEffect(() => {
@@ -290,6 +335,13 @@ export function Shell(): React.ReactElement {
 
   // 1-Click AI Enhance Handler with Progressive Visual Feedback and Zero-Overlap Reflow
   const handleEnhanceSlide = useCallback(async () => {
+    if (webDemoMode) {
+      openWindowsUpgrade(
+        '1-Click AI Enhance',
+        'Auto-format slide typography, contrast themes, presentation banners, KaTeX formulas, and zero-overlap layouts in the Windows Desktop app.'
+      );
+      return;
+    }
     const pageIndex = docState.currentPageIndex;
     const page = docState.lesson?.pages[pageIndex];
     if (!page) return;
@@ -384,7 +436,7 @@ export function Shell(): React.ReactElement {
         setAiEnhanceStepText('');
       }, 1200);
     }
-  }, [docState.currentPageIndex, docState.lesson, docDispatch, commandSystem, setToastMessage]);
+  }, [docState.currentPageIndex, docState.lesson, docDispatch, commandSystem, setToastMessage, webDemoMode, openWindowsUpgrade]);
 
   // Window event listener for 1-Click AI Enhance
   useEffect(() => {
@@ -1048,8 +1100,9 @@ export function Shell(): React.ReactElement {
         <TitleBar
           title={docState.lesson.meta.title}
           isDirty={docState.isDirty}
-          onRefreshTitle={handleRefreshTitle}
+          onRefreshTitle={webDemoMode ? undefined : handleRefreshTitle}
           isRefreshingTitle={isRefreshingTitle}
+          onOpenDownloadModal={() => openWindowsUpgrade('SmartNoteAI for Windows')}
         />
       )}
 
@@ -1140,40 +1193,112 @@ export function Shell(): React.ReactElement {
             onActivatePresentationTool={activatePresentationTool}
             activePresentationTool={activePresentationTool}
             onOpenVectorDiagram={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Vector Diagram Studio', 'Generate Mermaid flowcharts, circuit schematics, function plots, and TikZ diagrams in the Windows Desktop app.');
+                return;
+              }
               setVectorDiagramInitialCode(undefined);
               setShowVectorDiagramModal(true);
             }}
-            onToggleBrowser={() => setShowBrowser((prev) => !prev)}
+            onToggleBrowser={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Educational Web Browser', 'Browse PhET labs, Wikipedia, and drag images onto your board inside the Windows Desktop app.');
+                return;
+              }
+              setShowBrowser((prev) => !prev);
+            }}
             isBrowserOpen={showBrowser}
             onToggleTimer={() => setShowTimer((t) => !t)}
             isTimerOpen={showTimer}
             onScreenshot={handleScreenshot}
-            onOpenActivities={() => setShowActivities(true)}
+            onOpenActivities={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Classroom Activities', 'Run interactive classroom quizzes, games, and group activities in the Windows Desktop app.');
+                return;
+              }
+              setShowActivities(true);
+            }}
           />
 
-          {/* Bottom Docked Toolbar (Reference Image 1) */}
+          {/* Bottom Docked Toolbar (Style 2: Liquid Floating Dock) */}
           <Toolbar
             onTogglePagePanel={() => setShowPagePanel((p) => !p)}
             onOpenSlideGridView={() => setShowSlideGridView(true)}
-            onOpenSubjectTools={() => setShowSubjectTools(true)}
+            onOpenSubjectTools={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Subject Teaching Platform', 'Explore interactive Math, Physics, Chemistry, Computer Science, and Survey of India Geography labs in the Windows Desktop app.');
+                return;
+              }
+              setShowSubjectTools(true);
+            }}
             onOpenVectorDiagram={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Vector Diagram Studio', 'Generate Mermaid flowcharts, circuit schematics, function plots, and TikZ diagrams in the Windows Desktop app.');
+                return;
+              }
               setVectorDiagramInitialCode(undefined);
               setShowVectorDiagramModal(true);
             }}
-            onOpenResourceLibrary={() => setShowResourceLibrary(true)}
-            onOpenActivities={() => setShowActivities(true)}
+            onOpenResourceLibrary={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Resource Library', 'Access built-in educational graphics, templates, and saved slide assets in the Windows Desktop app.');
+                return;
+              }
+              setShowResourceLibrary(true);
+            }}
+            onOpenActivities={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Classroom Activities');
+                return;
+              }
+              setShowActivities(true);
+            }}
             onTogglePresentationMode={() => togglePresentationMode()}
-            onOpenSettings={() => setShowSettings(true)}
-            onOpenRecentLessons={() => setShowRecentLessons(true)}
-            onOpenAIAssistant={() => setShowAIAssistant(true)}
-            onOpenRecordingStudio={() => setShowRecordingStudio(true)}
+            onOpenSettings={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Settings, API Keys & Plugins', 'Configure Gemini/OpenAI/Ollama API keys, auto-updates, and stylus preferences in the Windows Desktop app.');
+                return;
+              }
+              setShowSettings(true);
+            }}
+            onOpenRecentLessons={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Recent Lessons & Local Files', 'Open, save, and manage native .sbl lessons on your computer in the Windows Desktop app.');
+                return;
+              }
+              setShowRecentLessons(true);
+            }}
+            onOpenAIAssistant={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('AI Teaching Assistant');
+                return;
+              }
+              setShowAIAssistant(true);
+            }}
+            onOpenRecordingStudio={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Lesson Recording Studio');
+                return;
+              }
+              setShowRecordingStudio(true);
+            }}
             onOpenBackgroundModal={() => setShowBackgroundModal(true)}
             onOpenLayersModal={() => setShowLayersModal(true)}
             onOpenDocumentImport={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('PDF & PowerPoint Import', 'Import multi-page PDFs and PowerPoint decks onto your board in the Windows Desktop app.');
+                return;
+              }
               setImportInitialFile(null);
               setShowDocumentImport(true);
             }}
-            onOpenExport={() => setShowExportModal(true)}
+            onOpenExport={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('PDF, Image & Lesson Export', 'Export crisp multi-page PDFs, PNGs, and .sbl files in the Windows Desktop app.');
+                return;
+              }
+              setShowExportModal(true);
+            }}
             onActivatePresentationTool={activatePresentationTool}
             activePresentationTool={activePresentationTool}
             onToggleTimer={() => setShowTimer((t) => !t)}
@@ -1181,7 +1306,13 @@ export function Shell(): React.ReactElement {
             onDesktop={handleDesktop}
             onReturnToBoard={handleReturnToBoard}
             isPresentationMode={isPresentationMode}
-            onToggleBrowser={() => setShowBrowser((prev) => !prev)}
+            onToggleBrowser={() => {
+              if (webDemoMode) {
+                openWindowsUpgrade('Educational Web Browser', 'Browse PhET labs and drag web images directly onto your board in the Windows Desktop app.');
+                return;
+              }
+              setShowBrowser((prev) => !prev);
+            }}
             isBrowserOpen={showBrowser}
             onToggleAIChat={handleToggleAIChat}
             isAIChatOpen={showAIChat}
@@ -1303,14 +1434,25 @@ export function Shell(): React.ReactElement {
         onClose={() => setShowSlideGridView(false)}
       />
 
-      {/* Educational Web Browser Modal */}
-      <WebBrowserModal
-        isOpen={showBrowser}
-        onClose={() => setShowBrowser(false)}
-        onInsertImageToBoard={handleInsertImageToBoard}
-        initialUrl={browserInitialUrl}
-        onClearInitialUrl={() => setBrowserInitialUrl(null)}
-      />
+      {/* Educational Web Browser Modal (Desktop only) */}
+      {!webDemoMode && (
+        <WebBrowserModal
+          isOpen={showBrowser}
+          onClose={() => setShowBrowser(false)}
+          onInsertImageToBoard={handleInsertImageToBoard}
+          initialUrl={browserInitialUrl}
+          onClearInitialUrl={() => setBrowserInitialUrl(null)}
+        />
+      )}
+
+      {/* Windows Download Upgrade Popup for Browser Demo Mode */}
+      {windowsUpgradeModal && (
+        <WindowsUpgradeModal
+          featureName={windowsUpgradeModal.featureName}
+          featureDescription={windowsUpgradeModal.featureDescription}
+          onClose={() => setWindowsUpgradeModal(null)}
+        />
+      )}
     </div>
   );
 }

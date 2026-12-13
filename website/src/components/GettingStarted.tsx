@@ -1,4 +1,5 @@
 import React from 'react';
+import { downloadLatestWindowsSetup } from '../../../src/shared/githubReleaseDownload';
 
 export const GettingStarted: React.FC = () => {
   return (
@@ -21,16 +22,20 @@ export const GettingStarted: React.FC = () => {
             </p>
             <div style={{ marginTop: 'auto' }}>
               <a
-                href="https://github.com/sgr-m/SmartNoteAI/releases"
+                href="https://github.com/sgr-m/SmartNoteAI/releases/latest"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-outline btn-sm"
+                onClick={(e) => {
+                  e.preventDefault();
+                  void downloadLatestWindowsSetup();
+                }}
               >
-                <span>Go to GitHub Releases</span>
+                <span>Download Latest Setup (.exe)</span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                  <polyline points="15 3 21 3 21 9" />
-                  <line x1="10" y1="14" x2="21" y2="3" />
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
               </a>
             </div>

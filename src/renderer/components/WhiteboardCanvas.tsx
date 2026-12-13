@@ -78,6 +78,7 @@ import { isLatexSyntax, isPureLatexFormula, measureLatexSize } from '../services
 import { isMarkdownSyntax, measureMarkdownSize } from '../services/markdownRenderService';
 import { measureHtmlSize, getCachedHtmlImage } from '../services/htmlRenderService';
 import { isTypingOrInputFocused } from '../utils/keyboardUtils';
+import { isWebDemoMode } from '../utils/webDemoMode';
 import { isAnimatedGifObject, resolveMediaSource } from '../services/documentImportService';
 import { isGeoShapeType, GeoAnnotationItem } from '../services/geography/types';
 import { getGeoMapTransform } from '../engine/geographyShapeRenderer';
@@ -2464,6 +2465,18 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
   }, [docDispatch]);
 
   const handleEnhanceSelectedText = async (textObj: TextObject) => {
+    if (isWebDemoMode()) {
+      window.dispatchEvent(
+        new CustomEvent('smartboard:web-demo-upgrade', {
+          detail: {
+            featureName: 'AI Text Enhance',
+            featureDescription:
+              '1-Click AI Text Enhance upgrades text boxes into styled presentation cards, formulas, and themes in the Windows Desktop app.',
+          },
+        })
+      );
+      return;
+    }
     if (!textObj || isEnhancingSelectedText) return;
     setIsEnhancingSelectedText(true);
     try {

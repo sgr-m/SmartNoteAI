@@ -22,7 +22,8 @@
     "typecheck": "tsc --noEmit",
     "typecheck:main": "tsc -p tsconfig.main.json --noEmit",
     "dev:site": "vite --config website/vite.config.ts website",
-    "build:site": "vite build --config website/vite.config.ts website",
+    "build:demo": "vite build --config vite.demo.config.ts",
+    "build:site": "vite build --config website/vite.config.ts website && npm run build:demo",
     "preview:site": "vite preview --config website/vite.config.ts website"
   },
   "dependencies": {

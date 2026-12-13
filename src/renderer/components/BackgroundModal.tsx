@@ -127,14 +127,32 @@ export function BackgroundModal({ onClose }: BackgroundModalProps): React.ReactE
   const safeHex = toValidHex(bgColor);
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop background-modal-backdrop" onClick={onClose}>
       <div className="background-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Page Background & Setup">
         <div className="modal-header">
           <div className="modal-title-row">
-            <span className="modal-icon">🎨</span>
+            <span className="modal-icon" aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <defs>
+                  <linearGradient id="bgHdrGrad" x1="0" y1="0" x2="24" y2="24">
+                    <stop offset="0%" stopColor="#38bdf8" />
+                    <stop offset="50%" stopColor="#a855f7" />
+                    <stop offset="100%" stopColor="#f472b6" />
+                  </linearGradient>
+                </defs>
+                <path d="M12 2.5C6.75 2.5 2.5 6.75 2.5 12c0 3.7 2.15 5.45 4.4 5.45 1.15 0 1.95-.7 1.95-1.65 0-.5-.2-.95-.45-1.35-.3-.45-.45-.9-.45-1.45 0-1.35 1.1-2.45 2.45-2.45h2.75c3.45 0 6.35-2.45 6.35-5.75C19.5 4.5 16.15 2.5 12 2.5z" fill="url(#bgHdrGrad)" fillOpacity="0.22" stroke="url(#bgHdrGrad)" strokeWidth="1.8" />
+                <circle cx="7.5" cy="10.5" r="1.2" fill="#38bdf8" />
+                <circle cx="10.8" cy="7.2" r="1.2" fill="#a855f7" />
+                <circle cx="15.2" cy="7.6" r="1.2" fill="#f472b6" />
+              </svg>
+            </span>
             <h3>Canvas Background & Page Dimensions</h3>
           </div>
-          <button className="modal-close-btn" onClick={onClose} aria-label="Close">✕</button>
+          <button className="modal-close-btn" onClick={onClose} aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
 
         <div className="background-modal-content">
@@ -175,7 +193,15 @@ export function BackgroundModal({ onClose }: BackgroundModalProps): React.ReactE
                 onClick={() => setBgType('image')}
               >
                 <div className="bg-preview-swatch swatch-image">
-                  {imageUrl ? <img src={imageUrl} alt="preview" /> : '🖼️'}
+                  {imageUrl ? (
+                    <img src={imageUrl} alt="preview" />
+                  ) : (
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="4" width="18" height="16" rx="3" />
+                      <circle cx="8.5" cy="9.5" r="1.5" fill="#fbbf24" stroke="none" />
+                      <path d="M21 16l-5-4.5L7 20" />
+                    </svg>
+                  )}
                 </div>
                 <span>Custom Image</span>
               </button>
@@ -220,7 +246,7 @@ export function BackgroundModal({ onClose }: BackgroundModalProps): React.ReactE
                   }}
                   className="native-color-picker"
                 />
-                <span className="picker-label">🎨 Custom:</span>
+                <span className="picker-label">Custom:</span>
                 <input
                   type="text"
                   value={customHexInput}
@@ -281,8 +307,12 @@ export function BackgroundModal({ onClose }: BackgroundModalProps): React.ReactE
                   id="bg-image-upload"
                   className="hidden-file-input"
                 />
-                <label htmlFor="bg-image-upload" className="upload-trigger-btn">
-                  📁 Choose Image from Computer...
+                <label htmlFor="bg-image-upload" className="upload-trigger-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+                    <path d="M12 11v5m0-5l-2 2m2-2l2 2" />
+                  </svg>
+                  <span>Choose Image from Computer...</span>
                 </label>
                 {imageUrl && <span className="image-loaded-badge">✓ Custom image loaded</span>}
               </div>

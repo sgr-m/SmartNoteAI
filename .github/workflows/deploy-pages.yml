@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - 'website/**'
+      - 'src/**'
+      - 'demo.html'
+      - 'vite.demo.config.ts'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 

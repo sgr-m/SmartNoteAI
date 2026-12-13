@@ -7,6 +7,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
 import type { PresentationTool } from './PresentationFloatingToolbar';
+import { MenuIcon } from './MenuIcons';
+import { isWebDemoMode } from '../utils/webDemoMode';
 import './MenuFlyout.css';
 
 interface UpdateState {
@@ -67,6 +69,14 @@ export function MenuFlyout({
   onOpenBrowser,
 }: MenuFlyoutProps): React.ReactElement {
   const { newLesson, openLesson, saveLesson, saveLessonAs, pasteObject, canPaste } = useAppContext();
+  const webDemo = isWebDemoMode();
+  const triggerDemoUpgrade = (featureName: string, featureDescription?: string) => {
+    window.dispatchEvent(
+      new CustomEvent('smartboard:web-demo-upgrade', {
+        detail: { featureName, featureDescription },
+      })
+    );
+  };
   const [activeTab, setActiveTab] = useState<'file' | 'mode' | 'import' | 'export' | 'settings' | 'help' | 'update'>('file');
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
@@ -180,7 +190,9 @@ export function MenuFlyout({
     >
       <div className="win10-start-header">
         <div className="win10-start-brand">
-          <span className="win10-start-burger">☰</span>
+          <span className="win10-start-burger">
+            <MenuIcon name="burger" size={16} />
+          </span>
           <span className="win10-start-title">START</span>
         </div>
         <span className="win10-start-appname">SmartNote AI</span>
@@ -193,10 +205,10 @@ export function MenuFlyout({
             onClick={() => setActiveTab('file')}
           >
             <div className="menu-btn-content">
-              <span className="menu-btn-icon">📁</span>
+              <span className="menu-btn-icon"><MenuIcon name="file" size={18} /></span>
               <span className="menu-btn-text">File</span>
             </div>
-            <span className="menu-arrow">►</span>
+            <span className="menu-arrow"><MenuIcon name="chevron" size={12} /></span>
           </button>
 
           <button
@@ -204,10 +216,10 @@ export function MenuFlyout({
             onClick={() => setActiveTab('mode')}
           >
             <div className="menu-btn-content">
-              <span className="menu-btn-icon">🎭</span>
+              <span className="menu-btn-icon"><MenuIcon name="teaching" size={18} /></span>
               <span className="menu-btn-text">Teaching</span>
             </div>
-            <span className="menu-arrow">►</span>
+            <span className="menu-arrow"><MenuIcon name="chevron" size={12} /></span>
           </button>
 
           <button
@@ -215,10 +227,10 @@ export function MenuFlyout({
             onClick={() => setActiveTab('import')}
           >
             <div className="menu-btn-content">
-              <span className="menu-btn-icon">📥</span>
+              <span className="menu-btn-icon"><MenuIcon name="import" size={18} /></span>
               <span className="menu-btn-text">Import</span>
             </div>
-            <span className="menu-arrow">►</span>
+            <span className="menu-arrow"><MenuIcon name="chevron" size={12} /></span>
           </button>
 
           <button
@@ -226,21 +238,29 @@ export function MenuFlyout({
             onClick={() => setActiveTab('export')}
           >
             <div className="menu-btn-content">
-              <span className="menu-btn-icon">📤</span>
+              <span className="menu-btn-icon"><MenuIcon name="export" size={18} /></span>
               <span className="menu-btn-text">Export</span>
             </div>
-            <span className="menu-arrow">►</span>
+            <span className="menu-arrow"><MenuIcon name="chevron" size={12} /></span>
           </button>
 
           <button
             className="menu-category-btn"
             onClick={() => {
+              if (webDemo) {
+                triggerDemoUpgrade(
+                  'Print & Classroom Handouts',
+                  'Print formatted lessons directly or export multi-slide PDFs in the SmartNoteAI Windows desktop app.'
+                );
+                onClose();
+                return;
+              }
               window.print();
               onClose();
             }}
           >
             <div className="menu-btn-content">
-              <span className="menu-btn-icon">🖨️</span>
+              <span className="menu-btn-icon"><MenuIcon name="print" size={18} /></span>
               <span className="menu-btn-text">Print</span>
             </div>
           </button>
@@ -250,7 +270,7 @@ export function MenuFlyout({
             onClick={() => setActiveTab('settings')}
           >
             <div className="menu-btn-content">
-              <span className="menu-btn-icon">⚙️</span>
+              <span className="menu-btn-icon"><MenuIcon name="settings" size={18} /></span>
               <span className="menu-btn-text">Settings</span>
             </div>
           </button>
@@ -260,7 +280,7 @@ export function MenuFlyout({
             onClick={() => setActiveTab('help')}
           >
             <div className="menu-btn-content">
-              <span className="menu-btn-icon">❓</span>
+              <span className="menu-btn-icon"><MenuIcon name="help" size={18} /></span>
               <span className="menu-btn-text">Help</span>
             </div>
           </button>
@@ -268,6 +288,11 @@ export function MenuFlyout({
           <button
             className={`menu-category-btn ${activeTab === 'update' ? 'active' : ''}`}
             onClick={() => {
+              if (webDemo) {
+                triggerDemoUpgrade('Auto-Updates & Windows App', 'Automatic GitHub release updates are built into the SmartNoteAI Windows Desktop app.');
+                onClose();
+                return;
+              }
               setActiveTab('update');
               if (updateState.status === 'idle') {
                 handleCheckForUpdates();
@@ -278,18 +303,18 @@ export function MenuFlyout({
               <span
                 className="menu-btn-icon"
                 style={{
-                  display: 'inline-block',
+                  display: 'inline-flex',
                   animation: updateState.status === 'checking' ? 'spin 1.2s linear infinite' : 'none',
                 }}
               >
-                🔄
+                <MenuIcon name="updates" size={18} />
               </span>
               <span className="menu-btn-text">Updates</span>
             </div>
             {updateState.status === 'available' && (
               <span className="badge-new" style={{ position: 'static' }}>NEW</span>
             )}
-            <span className="menu-arrow">►</span>
+            <span className="menu-arrow"><MenuIcon name="chevron" size={12} /></span>
           </button>
 
           <button
@@ -301,7 +326,7 @@ export function MenuFlyout({
             }}
           >
             <div className="menu-btn-content">
-              <span className="menu-btn-icon">⏻</span>
+              <span className="menu-btn-icon"><MenuIcon name="power" size={18} /></span>
               <span className="menu-btn-text">Exit</span>
             </div>
           </button>
@@ -312,40 +337,67 @@ export function MenuFlyout({
           {activeTab === 'file' && (
             <div className="submenu-grid">
               <button className="submenu-tile-btn" onClick={() => handleAction(newLesson)}>
-                <div className="submenu-icon-box">📄</div>
+                <div className="submenu-icon-box tone-sky"><MenuIcon name="newLesson" size={22} /></div>
                 <span className="submenu-label">New Lesson</span>
               </button>
-              <button className="submenu-tile-btn" onClick={() => handleAction(openLesson)}>
-                <div className="submenu-icon-box">📂</div>
+              <button
+                className="submenu-tile-btn"
+                onClick={() =>
+                  handleAction(() =>
+                    webDemo
+                      ? triggerDemoUpgrade('Open Local Lesson (.sbl)', 'Open, edit, and save native .sbl files on disk in the Windows Desktop app.')
+                      : openLesson()
+                  )
+                }
+              >
+                <div className="submenu-icon-box tone-amber"><MenuIcon name="openFolder" size={22} /></div>
                 <span className="submenu-label">Open...</span>
               </button>
-              <button className="submenu-tile-btn" onClick={() => handleAction(saveLesson)}>
-                <div className="submenu-icon-box">💾</div>
+              <button
+                className="submenu-tile-btn"
+                onClick={() =>
+                  handleAction(() =>
+                    webDemo
+                      ? triggerDemoUpgrade('Save Lesson (.sbl)', 'Save native multi-page lessons locally in the Windows Desktop app.')
+                      : saveLesson()
+                  )
+                }
+              >
+                <div className="submenu-icon-box tone-indigo"><MenuIcon name="save" size={22} /></div>
                 <span className="submenu-label">Save</span>
               </button>
-              <button className="submenu-tile-btn" onClick={() => handleAction(saveLessonAs)}>
-                <div className="submenu-icon-box">📑</div>
+              <button
+                className="submenu-tile-btn"
+                onClick={() =>
+                  handleAction(() =>
+                    webDemo
+                      ? triggerDemoUpgrade('Save Lesson As (.sbl)', 'Save native multi-page lessons locally in the Windows Desktop app.')
+                      : saveLessonAs()
+                  )
+                }
+              >
+                <div className="submenu-icon-box tone-cyan"><MenuIcon name="saveAs" size={22} /></div>
                 <span className="submenu-label">Save As...</span>
               </button>
               <button
                 className="submenu-tile-btn"
                 onClick={() => handleAction(() => onOpenRecentLessons?.())}
               >
-                <div className="submenu-icon-box">🕒</div>
+                <div className="submenu-icon-box tone-teal"><MenuIcon name="recent" size={22} /></div>
                 <span className="submenu-label">Recent</span>
               </button>
               <button
                 className="submenu-tile-btn"
                 onClick={() => handleAction(() => onOpenBackground?.())}
               >
-                <div className="submenu-icon-box">🎨</div>
+                <div className="submenu-icon-box tone-pink"><MenuIcon name="background" size={22} /></div>
                 <span className="submenu-label">Background</span>
               </button>
               <button
                 className="submenu-tile-btn"
                 onClick={() => handleAction(() => onOpenLayers?.())}
               >
-                <div className="submenu-icon-box">📑</div>
+                <div className="submenu-icon-box tone-purple"><MenuIcon name="layers" size={22} /></div>
                 <span className="submenu-label">Layers</span>
               </button>
               <button
@@ -355,7 +407,7 @@ export function MenuFlyout({
                 title="Paste copied element to this page (Ctrl+V)"
                 style={{ opacity: canPaste ? 1 : 0.45 }}
               >
-                <div className="submenu-icon-box">📋</div>
+                <div className="submenu-icon-box tone-emerald"><MenuIcon name="paste" size={22} /></div>
                 <span className="submenu-label">Paste</span>
               </button>
             </div>
@@ -368,7 +420,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onOpenBrowser?.())}
                 title="Educational Web Browser (Google, Images & Wikipedia) — Ctrl+Shift+B"
               >
-                <div className="submenu-icon-box">🌐</div>
+                <div className="submenu-icon-box tone-sky"><MenuIcon name="browser" size={22} /></div>
                 <span className="submenu-label">Web Browser</span>
               </button>
               <button
@@ -376,7 +428,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onOpenSubjectTools?.())}
                 title="Subject Teaching Platform (Math, Physics, Chemistry, CS, Digital Logic)"
               >
-                <div className="submenu-icon-box">🎓</div>
+                <div className="submenu-icon-box tone-indigo"><MenuIcon name="platform" size={22} /></div>
                 <span className="submenu-label">Teaching Platform</span>
               </button>
               <button
@@ -384,7 +436,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onOpenVectorDiagram?.())}
                 title="Code-to-Vector Diagram Studio (Mermaid, Function Graphs, Geometry, Circuits, Timing, TikZ)"
               >
-                <div className="submenu-icon-box">📐</div>
+                <div className="submenu-icon-box tone-purple"><MenuIcon name="vectorDiagrams" size={22} /></div>
                 <span className="submenu-label">Vector Diagrams</span>
               </button>
               <button
@@ -392,7 +444,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onTogglePresentationMode?.())}
                 title="Full Screen Teaching Mode (F11)"
               >
-                <div className="submenu-icon-box">⛶</div>
+                <div className="submenu-icon-box tone-cyan"><MenuIcon name="fullscreen" size={22} /></div>
                 <span className="submenu-label">Full Screen</span>
               </button>
               <button
@@ -400,7 +452,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onActivatePresentationTool?.('spotlight'))}
                 title="Spotlight focus tool"
               >
-                <div className="submenu-icon-box">🔦</div>
+                <div className="submenu-icon-box tone-amber"><MenuIcon name="spotlight" size={22} /></div>
                 <span className="submenu-label">Spotlight</span>
               </button>
               <button
@@ -408,7 +460,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onActivatePresentationTool?.('veil'))}
                 title="Screen veil cover & progressive reveal"
               >
-                <div className="submenu-icon-box">🪟</div>
+                <div className="submenu-icon-box tone-slate"><MenuIcon name="veil" size={22} /></div>
                 <span className="submenu-label">Screen Veil</span>
               </button>
               <button
@@ -416,7 +468,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onActivatePresentationTool?.('magnifier'))}
                 title="Magnifier lens"
               >
-                <div className="submenu-icon-box">🔍</div>
+                <div className="submenu-icon-box tone-cyan"><MenuIcon name="magnifier" size={22} /></div>
                 <span className="submenu-label">Magnifier</span>
               </button>
               <button
@@ -424,7 +476,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onActivatePresentationTool?.('annotation'))}
                 title="Desktop annotation overlay"
               >
-                <div className="submenu-icon-box">✏️</div>
+                <div className="submenu-icon-box tone-orange"><MenuIcon name="annotate" size={22} /></div>
                 <span className="submenu-label">Annotate</span>
               </button>
               <button
@@ -432,7 +484,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onToggleTimer?.())}
                 title="Floating timer and stopwatch"
               >
-                <div className="submenu-icon-box">⏱️</div>
+                <div className="submenu-icon-box tone-rose"><MenuIcon name="timer" size={22} /></div>
                 <span className="submenu-label">Timer</span>
               </button>
               <button
@@ -440,7 +492,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onScreenshot?.())}
                 title="Screenshot capture & board insert"
               >
-                <div className="submenu-icon-box">📸</div>
+                <div className="submenu-icon-box tone-purple"><MenuIcon name="screenshot" size={22} /></div>
                 <span className="submenu-label">Screenshot</span>
               </button>
               <button
@@ -448,7 +500,7 @@ export function MenuFlyout({
                 onClick={() => handleAction(() => onDesktop?.())}
                 title="Show Windows desktop (minimize board)"
               >
-                <div className="submenu-icon-box">🖥️</div>
+                <div className="submenu-icon-box tone-sky"><MenuIcon name="desktop" size={22} /></div>
                 <span className="submenu-label">Desktop</span>
               </button>
             </div>
@@ -460,28 +512,28 @@ export function MenuFlyout({
                 className="submenu-tile-btn"
                 onClick={() => handleAction(() => onOpenDocumentImport?.())}
               >
-                <div className="submenu-icon-box">📄</div>
+                <div className="submenu-icon-box tone-rose"><MenuIcon name="importPdf" size={22} /></div>
                 <span className="submenu-label">Import PDF</span>
               </button>
               <button
                 className="submenu-tile-btn"
                 onClick={() => handleAction(() => onOpenDocumentImport?.())}
               >
-                <div className="submenu-icon-box">📊</div>
+                <div className="submenu-icon-box tone-orange"><MenuIcon name="importPpt" size={22} /></div>
                 <span className="submenu-label">PowerPoint</span>
               </button>
               <button
                 className="submenu-tile-btn"
                 onClick={() => handleAction(() => onOpenDocumentImport?.())}
               >
-                <div className="submenu-icon-box">🖼️</div>
+                <div className="submenu-icon-box tone-emerald"><MenuIcon name="importImage" size={22} /></div>
                 <span className="submenu-label">Image / GIF</span>
               </button>
               <button
                 className="submenu-tile-btn"
                 onClick={() => handleAction(() => onOpenDocumentImport?.())}
               >
-                <div className="submenu-icon-box">🎬</div>
+                <div className="submenu-icon-box tone-purple"><MenuIcon name="importVideo" size={22} /></div>
                 <span className="submenu-label">Insert Video</span>
               </button>
             </div>
@@ -493,14 +545,14 @@ export function MenuFlyout({
                 className="submenu-tile-btn"
                 onClick={() => handleAction(() => onOpenExport?.())}
               >
-                <div className="submenu-icon-box">📑</div>
+                <div className="submenu-icon-box tone-emerald"><MenuIcon name="exportPdf" size={22} /></div>
                 <span className="submenu-label">Export PDF</span>
               </button>
               <button
                 className="submenu-tile-btn"
                 onClick={() => handleAction(() => onOpenExport?.())}
               >
-                <div className="submenu-icon-box">🌄</div>
+                <div className="submenu-icon-box tone-cyan"><MenuIcon name="exportImage" size={22} /></div>
                 <span className="submenu-label">Export Image</span>
               </button>
             </div>
@@ -519,7 +571,7 @@ export function MenuFlyout({
                 className="preferences-btn primary"
                 onClick={() => handleAction(() => onOpenSettings?.())}
               >
-                <span>⚙️</span> Open Full Settings & Plugins
+                <MenuIcon name="settings" size={16} /> <span>Open Full Settings & Plugins</span>
               </button>
               <button
                 className="preferences-btn secondary"
@@ -528,25 +580,25 @@ export function MenuFlyout({
                   handleCheckForUpdates();
                 }}
               >
-                <span>🔄</span> Check for Updates...
+                <MenuIcon name="updates" size={16} /> <span>Check for Updates...</span>
               </button>
             </div>
           )}
 
           {activeTab === 'help' && (
-            <div style={{ padding: 10, fontSize: 12, color: '#333' }}>
-              <div style={{ fontWeight: 600, marginBottom: 8 }}>Keyboard Shortcuts</div>
-              <ul style={{ listStyle: 'none', padding: 0, lineHeight: 1.8, color: '#555' }}>
-                <li><b>P</b> — Pen Tool</li>
-                <li><b>E</b> — Eraser Tool</li>
-                <li><b>H</b> — Shapes</li>
-                <li><b>T</b> — Text Tool</li>
-                <li><b>S</b> — Select & Move</li>
-                <li><b>Ctrl+Z</b> — Undo</li>
-                <li><b>Ctrl+Shift+Z</b> — Redo</li>
-                <li><b>Ctrl+S</b> — Save</li>
-                <li><b>F11</b> — Full Screen Teaching</li>
-                <li><b>Esc</b> — Close overlays / Fullscreen</li>
+            <div className="menu-help-panel">
+              <div className="menu-help-title">Keyboard Shortcuts</div>
+              <ul className="menu-help-list">
+                <li><kbd>P</kbd><span>Pen Tool</span></li>
+                <li><kbd>E</kbd><span>Eraser Tool</span></li>
+                <li><kbd>H</kbd><span>Shapes</span></li>
+                <li><kbd>T</kbd><span>Text Tool</span></li>
+                <li><kbd>S</kbd><span>Select & Move</span></li>
+                <li><kbd>Ctrl+Z</kbd><span>Undo</span></li>
+                <li><kbd>Ctrl+Shift+Z</kbd><span>Redo</span></li>
+                <li><kbd>Ctrl+S</kbd><span>Save</span></li>
+                <li><kbd>F11</kbd><span>Full Screen Teaching</span></li>
+                <li><kbd>Esc</kbd><span>Close overlays / Fullscreen</span></li>
               </ul>
             </div>
           )}
@@ -561,13 +613,13 @@ export function MenuFlyout({
               {/* Status: Checking */}
               {updateState.status === 'checking' && (
                 <div className="updater-card" style={{ textAlign: 'center', padding: '16px 10px' }}>
-                  <div style={{ fontSize: 24, animation: 'spin 1.2s linear infinite', display: 'inline-block' }}>
-                    🔄
+                  <div style={{ animation: 'spin 1.2s linear infinite', display: 'inline-flex', justifyContent: 'center' }}>
+                    <MenuIcon name="updates" size={26} />
                   </div>
-                  <div style={{ fontWeight: 600, color: '#1f2328', marginTop: 8 }}>
+                  <div style={{ fontWeight: 600, color: '#f8fafc', marginTop: 8 }}>
                     Checking for updates...
                   </div>
-                  <div style={{ fontSize: 11, color: '#57606a' }}>
+                  <div style={{ fontSize: 11, color: '#94a3b8' }}>
                     Connecting to GitHub repository
                   </div>
                 </div>
@@ -577,16 +629,16 @@ export function MenuFlyout({
               {updateState.status === 'idle' && (
                 <div className="updater-card">
                   <div className="updater-state-row">
-                    <span style={{ fontSize: 18 }}>💡</span>
+                    <MenuIcon name="sparkIdea" size={20} />
                     <div>
                       <div style={{ fontWeight: 600 }}>Stay up to date</div>
-                      <div style={{ fontSize: 11, color: '#57606a' }}>
+                      <div style={{ fontSize: 11, color: '#94a3b8' }}>
                         Check for new features, bug fixes, and security improvements.
                       </div>
                     </div>
                   </div>
                   <button className="updater-btn action" onClick={handleCheckForUpdates}>
-                    <span>🔄</span> Check for Updates Now
+                    <MenuIcon name="updates" size={15} /> <span>Check for Updates Now</span>
                   </button>
                 </div>
               )}
@@ -595,16 +647,16 @@ export function MenuFlyout({
               {updateState.status === 'not-available' && (
                 <div className="updater-card">
                   <div className="updater-state-row">
-                    <span style={{ fontSize: 20 }}>✅</span>
+                    <MenuIcon name="checkSuccess" size={22} />
                     <div>
-                      <div style={{ fontWeight: 600, color: '#1a7f37' }}>You are on the latest version!</div>
-                      <div style={{ fontSize: 11, color: '#57606a' }}>
+                      <div style={{ fontWeight: 600, color: '#4ade80' }}>You are on the latest version!</div>
+                      <div style={{ fontSize: 11, color: '#94a3b8' }}>
                         SmartNoteAI v{updateState.currentVersion} is currently the newest available release.
                       </div>
                     </div>
                   </div>
                   <button className="updater-btn secondary" onClick={handleCheckForUpdates}>
-                    <span>🔄</span> Check Again
+                    <MenuIcon name="updates" size={15} /> <span>Check Again</span>
                   </button>
                 </div>
               )}
@@ -613,13 +665,13 @@ export function MenuFlyout({
               {updateState.status === 'available' && (
                 <div className="updater-card">
                   <div className="updater-state-row">
-                    <span style={{ fontSize: 22 }}>🚀</span>
+                    <MenuIcon name="rocketUpdate" size={22} />
                     <div>
-                      <div style={{ fontWeight: 700, color: '#0969da', fontSize: 13 }}>
+                      <div style={{ fontWeight: 700, color: '#38bdf8', fontSize: 13 }}>
                         New Version: v{updateState.latestVersion}
                       </div>
                       {updateState.releaseName && (
-                        <div style={{ fontSize: 11, color: '#57606a', fontWeight: 500 }}>
+                        <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 500 }}>
                           {updateState.releaseName}
                         </div>
                       )}
@@ -628,7 +680,7 @@ export function MenuFlyout({
 
                   {updateState.releaseNotes && (
                     <>
-                      <div style={{ fontSize: 10, fontWeight: 600, color: '#57606a', textTransform: 'uppercase' }}>
+                      <div style={{ fontSize: 10, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase' }}>
                         Release Highlights:
                       </div>
                       <div className="updater-notes-box">
@@ -638,7 +690,7 @@ export function MenuFlyout({
                   )}
 
                   <button className="updater-btn primary" onClick={handleDownloadUpdate}>
-                    <span>⬇️</span> Download & Install Update
+                    <MenuIcon name="downloadUpdate" size={15} /> <span>Download & Install Update</span>
                   </button>
                 </div>
               )}
@@ -647,10 +699,10 @@ export function MenuFlyout({
               {updateState.status === 'downloading' && (
                 <div className="updater-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 600, color: '#0969da' }}>
+                    <span style={{ fontWeight: 600, color: '#38bdf8' }}>
                       Downloading v{updateState.latestVersion}...
                     </span>
-                    <span style={{ fontWeight: 700, fontSize: 13, color: '#1f2328' }}>
+                    <span style={{ fontWeight: 700, fontSize: 13, color: '#f8fafc' }}>
                       {Math.round(updateState.downloadPercent || 0)}%
                     </span>
                   </div>
@@ -684,18 +736,18 @@ export function MenuFlyout({
               {updateState.status === 'downloaded' && (
                 <div className="updater-card" style={{ borderColor: '#2ea44f' }}>
                   <div className="updater-state-row">
-                    <span style={{ fontSize: 22 }}>🎉</span>
+                    <MenuIcon name="partyReady" size={22} />
                     <div>
-                      <div style={{ fontWeight: 700, color: '#1a7f37', fontSize: 13 }}>
+                      <div style={{ fontWeight: 700, color: '#4ade80', fontSize: 13 }}>
                         Update Ready to Install!
                       </div>
-                      <div style={{ fontSize: 11, color: '#57606a' }}>
+                      <div style={{ fontSize: 11, color: '#94a3b8' }}>
                         The update has been downloaded and verified. Restart to apply.
                       </div>
                     </div>
                   </div>
                   <button className="updater-btn primary" onClick={handleInstallUpdate}>
-                    <span>🔄</span> Restart & Install Now
+                    <MenuIcon name="updates" size={15} /> <span>Restart & Install Now</span>
                   </button>
                 </div>
               )}
@@ -704,7 +756,10 @@ export function MenuFlyout({
               {updateState.status === 'error' && (
                 <div className="updater-card">
                   <div className="updater-error-box">
-                    <div style={{ fontWeight: 600, marginBottom: 2 }}>⚠️ Update Check Failed</div>
+                    <div style={{ fontWeight: 600, marginBottom: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <MenuIcon name="warning" size={15} />
+                      <span>Update Check Failed</span>
+                    </div>
                     <div>{updateState.error || 'Unable to connect to GitHub releases.'}</div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>

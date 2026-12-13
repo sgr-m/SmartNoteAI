@@ -1,6 +1,7 @@
 import React from 'react';
 import { useMetrics } from '../context/MetricsContext';
 import { AnimatedCounter } from './AnimatedCounter';
+import { downloadLatestWindowsSetup } from '../../../src/shared/githubReleaseDownload';
 
 export const FinalCTA: React.FC = () => {
   const { visitors, downloads, incrementDownloads } = useMetrics();
@@ -25,16 +26,30 @@ export const FinalCTA: React.FC = () => {
 
           <div className="hero-cta-group" style={{ marginBottom: 0 }}>
             <a
-              href="https://github.com/sgr-m/SmartNoteAI/releases"
+              href="https://github.com/sgr-m/SmartNoteAI/releases/latest"
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-primary btn-lg"
-              onClick={incrementDownloads}
+              onClick={(e) => {
+                e.preventDefault();
+                incrementDownloads();
+                void downloadLatestWindowsSetup();
+              }}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.401H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.951-1.751" />
               </svg>
               <span>Download for Windows</span>
+            </a>
+
+            <a
+              href="./demo/"
+              className="btn btn-demo btn-lg"
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="6 3 20 12 6 21 6 3" />
+              </svg>
+              <span>Try Demo Online</span>
             </a>
 
             <a

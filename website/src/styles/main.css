@@ -81,6 +81,21 @@ input:focus-visible {
   color: #ffffff;
 }
 
+.btn-demo {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  backdrop-filter: blur(8px);
+}
+
+.btn-demo:hover {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #34d399;
+  color: #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.28);
+}
+
 .btn-lg {
   padding: 16px 34px;
   font-size: 1.08rem;
@@ -187,7 +202,12 @@ input:focus-visible {
 .nav-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
+}
+
+.mobile-drawer .mobile-demo-link {
+  color: #6ee7b7;
+  font-weight: 600;
 }
 
 /* Mobile Menu Toggle */

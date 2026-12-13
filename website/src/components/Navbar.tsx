@@ -38,11 +38,28 @@ export const Navbar: React.FC = () => {
 
           <div className="nav-actions">
             <a
-              href="https://github.com/sgr-m/SmartNoteAI/releases"
+              href="./demo/"
+              className="btn btn-demo btn-sm"
+              title="Launch SmartNoteAI lightweight whiteboard demo directly in your browser"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="6 3 20 12 6 21 6 3" />
+              </svg>
+              <span>Try Demo Online</span>
+            </a>
+
+            <a
+              href="https://github.com/sgr-m/SmartNoteAI/releases/latest"
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-primary btn-sm"
-              onClick={incrementDownloads}
+              onClick={(e) => {
+                e.preventDefault();
+                incrementDownloads();
+                void import('../../../src/shared/githubReleaseDownload').then(({ downloadLatestWindowsSetup }) =>
+                  downloadLatestWindowsSetup()
+                );
+              }}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -81,14 +98,25 @@ export const Navbar: React.FC = () => {
           <a href="#donate" onClick={() => setMobileMenuOpen(false)}>Voluntary Support</a>
           <a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a>
           <a
-            href="https://github.com/sgr-m/SmartNoteAI/releases"
+            href="./demo/"
+            className="mobile-demo-link"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            Try Demo Online (Browser)
+          </a>
+          <a
+            href="https://github.com/sgr-m/SmartNoteAI/releases/latest"
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-primary"
             style={{ marginTop: '12px', textAlign: 'center' }}
-            onClick={() => {
+            onClick={(e) => {
+              e.preventDefault();
               incrementDownloads();
               setMobileMenuOpen(false);
+              void import('../../../src/shared/githubReleaseDownload').then(({ downloadLatestWindowsSetup }) =>
+                downloadLatestWindowsSetup()
+              );
             }}
           >
             Download for Windows

@@ -237,9 +237,9 @@ function renderShapeDockIcon(shapeStyle?: ShapeStyle) {
     case 'recognition':
     default:
       return (
-        <svg viewBox="0 0 24 24" width="22" height="22" data-shape-type="recognition">
-          <polygon points="4,15 7,6 17,6 20,15" fill="#90caf9" stroke="#1565c0" strokeWidth="1.5" />
-          <text x="10" y="20" fontSize="10">👆</text>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" data-shape-type="recognition">
+          <rect x="3.5" y="3.5" width="9.5" height="9.5" rx="2" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.9" />
+          <circle cx="15.5" cy="15.5" r="4.8" fill="rgba(56, 189, 248, 0.28)" stroke="#38bdf8" strokeWidth="1.9" />
         </svg>
       );
   }
@@ -431,9 +431,15 @@ export function Toolbar({
 
   // ─── Menu Island (Left / Right Swappable) ──────────────────────────────────
   const renderMenuIsland = (isRightSide: boolean) => {
-    const cornerArrow = isRightSide ? '›' : '‹';
-    const expandIcon = isMenuExpanded ? '«' : '»';
-    const expandTitle = isMenuExpanded ? 'Collapse additional tools' : 'Expand additional tools (>>)';
+    const cornerArrowSvg = isRightSide ? (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 18l6-6-6-6" />
+      </svg>
+    ) : (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M15 18l-6-6 6-6" />
+      </svg>
+    );
 
     const cornerSwapBtn = (
       <button
@@ -443,7 +449,7 @@ export function Toolbar({
         title="Switch toolbar position (Left / Right Handed Teacher Mode)"
         aria-label="Switch Bar Position"
       >
-        {cornerArrow}
+        {cornerArrowSvg}
       </button>
     );
 
@@ -455,11 +461,9 @@ export function Toolbar({
           title="Application Menu (File, Import, Export, Settings)"
           aria-label="Menu"
         >
-          <div className="hamburger-disc-graphic">
-            <span className="disc-stripe" />
-            <span className="disc-stripe" />
-            <span className="disc-stripe" />
-          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <path d="M4 7h16M4 12h16M4 17h12" />
+          </svg>
         </button>
         {showMenuFlyout && (
           <MenuFlyout
@@ -487,6 +491,7 @@ export function Toolbar({
     );
 
     const coreTools = [
+      <span key="menu-divider" className="dock-pill-divider" aria-hidden="true" />,
       /* Desktop Mode: Minimize whiteboard to interact with desktop */
       <button
         key="desktop-mode-btn"
@@ -495,7 +500,10 @@ export function Toolbar({
         title="Desktop Mode: Minimize whiteboard to interact with desktop (D)"
         aria-label="Show Desktop"
       >
-        <div className="monitor-icon-graphic">🖥️</div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="4.5" width="18" height="12" rx="2" />
+          <path d="M8.5 20h7M12 16.5V20" />
+        </svg>
       </button>,
 
       /* Full Screen Presentation Mode */
@@ -506,7 +514,9 @@ export function Toolbar({
         title="Presentation Mode: Full screen teaching view (F11)"
         aria-label="Presentation Mode"
       >
-        <div className="monitor-icon-graphic">⛶</div>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4" />
+        </svg>
       </button>,
 
       /* Subject Teaching Platform */
@@ -517,7 +527,10 @@ export function Toolbar({
         title="Subject Teaching Platform: Math, Physics, Chemistry, Computer Science, Digital Logic & Flowcharts"
         aria-label="Subject Teaching Platform"
       >
-        <div className="tools-icon-graphic">🎓</div>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3.5L2.5 8.5 12 13.5l9.5-5L12 3.5z" fill="currentColor" fillOpacity="0.14" />
+          <path d="M6.5 11v4.6c0 1.4 2.5 2.6 5.5 2.6s5.5-1.2 5.5-2.6V11" />
+        </svg>
       </button>,
 
       /* Page Style & Background */
@@ -528,7 +541,12 @@ export function Toolbar({
         title="Page Style: Background color, grids, lines & dimensions"
         aria-label="Background & Dimensions"
       >
-        <div className="bg-icon-graphic">🎨</div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85">
+          <path d="M12 3C7.03 3 3 7.03 3 12c0 3.55 2.05 5.25 4.2 5.25 1.1 0 1.85-.65 1.85-1.55 0-.48-.18-.9-.42-1.28-.28-.44-.43-.88-.43-1.42 0-1.32 1.08-2.4 2.4-2.4h2.65c3.3 0 6.1-2.35 6.1-5.5C19.35 4.85 16.05 3 12 3z" />
+          <circle cx="7.5" cy="10.5" r="1.25" fill="#38bdf8" stroke="none" />
+          <circle cx="11.2" cy="7.3" r="1.25" fill="#fbbf24" stroke="none" />
+          <circle cx="15.2" cy="8" r="1.25" fill="#f472b6" stroke="none" />
+        </svg>
       </button>,
 
       /* Layers Manager */
@@ -539,7 +557,11 @@ export function Toolbar({
         title="Page Layers: Reorder, lock, and manage canvas elements"
         aria-label="Layers Manager"
       >
-        <div className="layers-icon-graphic">📑</div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 4L3.5 8.5 12 13l8.5-4.5L12 4z" fill="currentColor" fillOpacity="0.14" />
+          <path d="M3.5 12.5L12 17l8.5-4.5" />
+          <path d="M3.5 16.5L12 21l8.5-4.5" />
+        </svg>
       </button>,
 
       /* Resource Library */
@@ -550,7 +572,9 @@ export function Toolbar({
         title="Resource Library: Visual assets & templates"
         aria-label="Resource Library"
       >
-        <div className="files-icon-graphic">📂</div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 7a2 2 0 012-2h4.2l1.8 2H19a2 2 0 012 2v8.5a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" fill="currentColor" fillOpacity="0.14" />
+        </svg>
       </button>,
     ];
 
@@ -564,7 +588,7 @@ export function Toolbar({
     );
   };
 
-  // ─── Center Island (Floating White Glossy Teaching Dock) ───────────────────
+  // ─── Center Island (Liquid Floating Teaching Dock) ─────────────────────────
   const renderCenterTeachingDock = () => (
     <div className="dock-center-island">
       {/* 1. Cursor / Select Tool */}
@@ -577,7 +601,11 @@ export function Toolbar({
         title="Select & Move (S)"
         aria-label="Select Tool"
       >
-        <span className="dock-tool-icon">▲</span>
+        <span className="dock-tool-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M5.5 3.5l13 8.2-5.4 1.5-2.6 5.3-5-15z" />
+          </svg>
+        </span>
       </button>
 
       {/* 2. Pen Tool with Flyout */}
@@ -603,11 +631,12 @@ export function Toolbar({
           title="Eraser (E) — Click to select, click again for menu"
           aria-label="Eraser Tool"
         >
-          <div className="dock-eraser-graphic">
-            <div className="dock-eraser-blue">
-              <span className="dock-eraser-txt">Eraser</span>
-            </div>
-          </div>
+          <span className="dock-tool-icon">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 19H9.5l-5.2-5.2a2 2 0 010-2.83l6.87-6.87a2 2 0 012.83 0l5.66 5.66a2 2 0 010 2.83L13.5 19" fill="currentColor" fillOpacity="0.14" />
+              <path d="M7.5 10.5l6 6" />
+            </svg>
+          </span>
         </button>
         {showEraserFlyout && activeTool === 'eraser' && (
           <EraserFlyout onClose={closeAllFlyouts} />
@@ -641,7 +670,11 @@ export function Toolbar({
         title="Hand Tool (H) — Pan & Roam Canvas (or hold Space / Middle Mouse)"
         aria-label="Hand Tool"
       >
-        <span className="dock-tool-icon">✋</span>
+        <span className="dock-tool-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M18 11V6a1.5 1.5 0 00-3 0v4M15 10V4.5a1.5 1.5 0 00-3 0V10M12 10V5.5a1.5 1.5 0 00-3 0V12M9 12V8.5a1.5 1.5 0 00-3 0v5.5a6 6 0 0012 0v-3z" />
+          </svg>
+        </span>
       </button>
 
       {/* 6. Text Tool */}
@@ -654,8 +687,14 @@ export function Toolbar({
         title="Add Text & Presets (T) — Click canvas to insert"
         aria-label="Text Tool"
       >
-        <span className="dock-tool-icon text-serif-t">T</span>
+        <span className="dock-tool-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <path d="M5 6h14M12 6v13M9 19h6" />
+          </svg>
+        </span>
       </button>
+
+      <span className="dock-pill-divider" aria-hidden="true" />
 
       {/* 6.5 AI Teaching Assistant Chatbox (Just left of Undo button) */}
       <button
@@ -668,7 +707,7 @@ export function Toolbar({
         aria-label="AI Teaching Assistant Chat"
       >
         <span className="dock-tool-icon ai-chat-icon-container">
-          <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
             <defs>
               <linearGradient id="aiChatBubbleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stopColor="#38bdf8" />
@@ -686,7 +725,7 @@ export function Toolbar({
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
-              fill="rgba(99, 102, 241, 0.12)"
+              fill="rgba(99, 102, 241, 0.16)"
             />
             <path
               d="M12 6.5c0 1.8-.7 2.5-2.5 2.5 1.8 0 2.5.7 2.5 2.5 0-1.8.7-2.5 2.5-2.5-1.8 0-2.5-.7-2.5-2.5z"
@@ -704,22 +743,24 @@ export function Toolbar({
           closeAllFlyouts();
           onEnhanceSlide?.();
         }}
-        title="✨ 1-Click AI Enhance — Auto-format font hierarchy, underlines, theme contrast colors, and place semantic vector icons"
+        title="1-Click AI Enhance — Auto-format font hierarchy, underlines, theme contrast colors, and place semantic vector icons"
         aria-label="1-Click AI Enhance"
       >
         <span className="dock-tool-icon ai-enhance-icon-container">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
             <path
-              d="M12 2L14.39 8.26L21 9.27L16.27 13.97L17.5 20.6L12 17.27L6.5 20.6L7.73 13.97L3 9.27L9.61 8.26L12 2Z"
+              d="M12 2.5L14.39 8.26L21 9.27L16.27 13.97L17.5 20.6L12 17.27L6.5 20.6L7.73 13.97L3 9.27L9.61 8.26L12 2.5Z"
               stroke="#38bdf8"
-              strokeWidth="2"
+              strokeWidth="1.9"
               strokeLinecap="round"
               strokeLinejoin="round"
-              fill="rgba(56, 189, 248, 0.2)"
+              fill="rgba(56, 189, 248, 0.22)"
             />
           </svg>
         </span>
       </button>
+
+      <span className="dock-pill-divider" aria-hidden="true" />
 
       {/* 7. Undo */}
       <button
@@ -729,7 +770,12 @@ export function Toolbar({
         title="Undo (Ctrl+Z)"
         aria-label="Undo"
       >
-        <span className="dock-tool-icon">↩</span>
+        <span className="dock-tool-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 14L4 9l5-5" />
+            <path d="M4 9h10.5a5.5 5.5 0 010 11H11" />
+          </svg>
+        </span>
       </button>
 
       {/* 8. Redo */}
@@ -740,14 +786,27 @@ export function Toolbar({
         title="Redo (Ctrl+Shift+Z)"
         aria-label="Redo"
       >
-        <span className="dock-tool-icon">↪</span>
+        <span className="dock-tool-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M15 14l5-5-5-5" />
+            <path d="M20 9H9.5a5.5 5.5 0 000 11H13" />
+          </svg>
+        </span>
       </button>
     </div>
   );
 
   // ─── Right Island (Page Navigation & Slides) ──────────────────────────────
   const renderNavigationIsland = (isLeftSide: boolean) => {
-    const cornerArrow = isLeftSide ? '‹' : '›';
+    const cornerArrowSvg = isLeftSide ? (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M15 18l-6-6 6-6" />
+      </svg>
+    ) : (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 18l6-6-6-6" />
+      </svg>
+    );
 
     const cornerSwapBtn = (
       <button
@@ -757,7 +816,7 @@ export function Toolbar({
         title="Switch toolbar position (Left / Right Handed Teacher Mode)"
         aria-label="Switch Bar Position"
       >
-        {cornerArrow}
+        {cornerArrowSvg}
       </button>
     );
 
@@ -770,7 +829,9 @@ export function Toolbar({
           title="Add New Blank Page"
           aria-label="Add Page"
         >
-          +
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
         </button>
 
         {/* Previous Page Arrow (<) */}
@@ -785,10 +846,12 @@ export function Toolbar({
           title="Previous Page (Left Arrow / PageUp)"
           aria-label="Previous Page"
         >
-          ‹
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
         </button>
 
-        {/* Page Thumbnail Sheet Card */}
+        {/* Page Thumbnail Sheet Pill */}
         <button
           className="dock-page-sheet-card"
           onClick={handlePageSheetClick}
@@ -797,10 +860,7 @@ export function Toolbar({
           title="Single click: Slide Panel | Double click: Large Slide Grid View"
           aria-label={`Page ${currentPageIndex + 1} of ${totalPages}. Double-click for Grid View`}
         >
-          <div className="page-sheet-graphic">
-            <span className="page-number-display">{currentPageIndex + 1}</span>
-            <div className="page-corner-fold" />
-          </div>
+          <span className="page-number-display">{currentPageIndex + 1}</span>
           <span className="page-badge-red">{totalPages}</span>
         </button>
 
@@ -816,7 +876,9 @@ export function Toolbar({
           title="Next Page (Right Arrow / PageDown)"
           aria-label="Next Page"
         >
-          ›
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 18l6-6-6-6" />
+          </svg>
         </button>
       </React.Fragment>
     );
