@@ -32,7 +32,7 @@ export const galleryItems: GalleryItem[] = [
       'Docked AI co-teacher generating Mermaid flowcharts, KaTeX equations, symbol tables, and Web Search results with Drag & + Insert buttons.',
     src: aiTeachingAssistant,
     alt: 'SmartNoteAI Teaching Assistant panel beside whiteboard canvas displaying photon formula and symbol table',
-    resolution: '1024 × 579',
+    resolution: '1920 × 1080',
     fitMode: 'cover',
   },
   {
@@ -43,7 +43,7 @@ export const galleryItems: GalleryItem[] = [
       'Built-in multi-tab browser with 1-click Google, Google Images, DuckDuckGo, Bing, Wikipedia, PhET Sims, and Capture Area / Capture Full tools.',
     src: educationalWebBrowser,
     alt: 'SmartNoteAI Educational Web Browser modal showing quick search portals, tabs, Capture Area and Capture Full buttons',
-    resolution: '1024 × 651',
+    resolution: '1560 × 1000',
     fitMode: 'contain',
   },
   {
@@ -54,7 +54,7 @@ export const galleryItems: GalleryItem[] = [
       'Official Survey of India 2026 India Political Map (28 States & 8 UTs), 780+ Districts Atlas, 1:50,000 Toposheets, 3D Globe, GIS Lab & Offline Sync.',
     src: geographyResourceCentre,
     alt: 'SmartNoteAI Geography Resource Centre displaying Survey of India standard Political Map of India, World Atlas, Topographical Maps, and 3D Globe',
-    resolution: '1024 × 673',
+    resolution: '1467 × 956',
     fitMode: 'contain',
   },
   {
@@ -65,7 +65,7 @@ export const galleryItems: GalleryItem[] = [
       'Scientific Calculator, Calibrated Ruler, 180° Protractor, Geometric Compass, Set Squares, 2D/3D Coordinate Planes, Function Plotter & 3D Solids.',
     src: subjectMath,
     alt: 'SmartNoteAI Subject Teaching Platform Mathematics tab showing instruments and graphing modules',
-    resolution: '962 × 1012',
+    resolution: '974 × 784',
     fitMode: 'contain',
   },
   {
@@ -76,7 +76,7 @@ export const galleryItems: GalleryItem[] = [
       'DC Power Supply, Resistors, Rheostat, Capacitor, Inductor, Switches, Meters, Series/Parallel Circuit Builders, Force Vectors & Resultants.',
     src: subjectPhysics,
     alt: 'SmartNoteAI Subject Teaching Platform Physics tab showing electrical components and mechanics diagrams',
-    resolution: '977 × 1023',
+    resolution: '974 × 784',
     fitMode: 'contain',
   },
   {
@@ -87,7 +87,7 @@ export const galleryItems: GalleryItem[] = [
       'Syntax-Highlighted Code Blocks, Pseudocode, Flowcharts, Trace Tables, Call Stack, Memory Pointers, Linked Lists, BSTs, Sorting, ER Diagrams & CPU.',
     src: subjectCs,
     alt: 'SmartNoteAI Subject Teaching Platform Computer Science tab showing code, data structures, and architecture tools',
-    resolution: '956 × 1015',
+    resolution: '974 × 782',
     fitMode: 'contain',
   },
   {
@@ -98,7 +98,7 @@ export const galleryItems: GalleryItem[] = [
       'One-click access to Survey of India Official Political Maps, 1:50,000 Topographical Viewer, Conventional Symbols Panel, 3D Earth Lab & Outline Maps.',
     src: subjectGeography,
     alt: 'SmartNoteAI Subject Teaching Platform Geography tab showing Survey of India resources and 3D globe tools',
-    resolution: '949 × 1016',
+    resolution: '974 × 784',
     fitMode: 'contain',
   },
   {
@@ -131,8 +131,8 @@ export const galleryItems: GalleryItem[] = [
       'Active mathematical instruments on canvas including a 50 cm metric ruler, 180° classroom protractor measuring 60° angles, and dynamic compass arc.',
     src: subjectTools,
     alt: 'Interactive mathematical ruler, 180-degree protractor, and compass tools in SmartNoteAI',
-    resolution: '1920 × 1080',
-    fitMode: 'cover',
+    resolution: '974 × 782',
+    fitMode: 'contain',
   },
   {
     id: 'focus-tool',
@@ -142,7 +142,7 @@ export const galleryItems: GalleryItem[] = [
       'Circular spotlight beam dimming the background canvas to focus student attention on propagation delay and square wave pulse transitions.',
     src: focusTool,
     alt: 'SmartNoteAI spotlight tool highlighting propagation delay waveform transitions on dark canvas',
-    resolution: '1920 × 1080',
+    resolution: '1910 × 1080',
     fitMode: 'cover',
   },
   {
@@ -164,7 +164,7 @@ export const galleryItems: GalleryItem[] = [
       'Calibrated STEM formula modules, Cartesian axes, Pythagorean theorem, and calculus derivative rules ready for one-click insertion.',
     src: resourceLibrary,
     alt: 'SmartNoteAI Subject Teaching Tools dialog displaying STEM formulas and mathematical modules',
-    resolution: '1920 × 1080',
-    fitMode: 'cover',
+    resolution: '1014 × 844',
+    fitMode: 'contain',
   },
 ];

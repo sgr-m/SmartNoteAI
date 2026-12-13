@@ -1,7 +1,33 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { geographyFeatures, geographyShowcaseImage } from '../data/featuresData';
 
+type GeoViewMode = 'overview' | 'physical' | 'states';
+
+const geoMediaTabs: { id: GeoViewMode; label: string; badge: string; title: string }[] = [
+  {
+    id: 'physical',
+    label: 'Physical Map Annotation Loop',
+    badge: 'Auto-Loop Demo',
+    title: 'Survey of India Physical Map • Live Terrain & River Annotation',
+  },
+  {
+    id: 'states',
+    label: '28 States & UTs Atlas Loop',
+    badge: 'Auto-Loop Demo',
+    title: 'Survey of India Atlas • 28 States & 8 UTs Interactive Boundaries',
+  },
+  {
+    id: 'overview',
+    label: 'Resource Centre Overview',
+    badge: 'HD Screenshot',
+    title: 'Geography Resource Centre • SURVEY OF INDIA STANDARD • Offline Maps Ready',
+  },
+];
+
 export const GeographyCentreShowcase: React.FC = () => {
+  const [viewMode, setViewMode] = useState<GeoViewMode>('physical');
+  const activeTab = geoMediaTabs.find((t) => t.id === viewMode) || geoMediaTabs[0];
+
   return (
     <section className="section geography-section" id="geography">
       <div className="container">
@@ -15,9 +41,25 @@ export const GeographyCentreShowcase: React.FC = () => {
           </p>
         </div>
 
-        {/* Featured Full-Width Window Showcase */}
+        {/* Featured Full-Width Window Showcase + Looping Map Reels */}
         <div className="geo-window-wrapper">
-          <div className="window-frame">
+          <div className="media-switcher-bar" role="tablist" aria-label="Geography Resource Views">
+            {geoMediaTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={viewMode === tab.id}
+                className={`media-switcher-pill ${viewMode === tab.id ? 'active' : ''}`}
+                onClick={() => setViewMode(tab.id)}
+              >
+                {tab.id !== 'overview' && <span className="reel-live-dot" aria-hidden="true"></span>}
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="window-frame window-frame-elevated">
             <div className="window-header">
               <div className="window-dots">
                 <span className="window-dot dot-red"></span>
@@ -30,7 +72,7 @@ export const GeographyCentreShowcase: React.FC = () => {
                   <line x1="2" y1="12" x2="22" y2="12" />
                   <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                 </svg>
-                <span>Geography Resource Centre &bull; SURVEY OF INDIA STANDARD &bull; Offline Maps Ready</span>
+                <span>{activeTab.title}</span>
               </div>
               <span className="geo-verified-pill">
                 <a
@@ -38,19 +80,45 @@ export const GeographyCentreShowcase: React.FC = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  surveyofindia.gov.in &#8599;
+                  {activeTab.badge} &bull; surveyofindia.gov.in &#8599;
                 </a>
               </span>
             </div>
 
-            <img
-              src={geographyShowcaseImage}
-              alt="SmartNoteAI Geography Resource Centre showing Survey of India Official Political Map of India 2026, 28 States & 8 UTs, Topographical Maps 1:50,000, World Atlas, 3D Globe with Solar Day/Night Terminator, Atlas Explorer, and GIS Thematic Lab"
-              className="window-screenshot"
-              width="1024"
-              height="673"
-              loading="lazy"
-            />
+            {viewMode === 'overview' ? (
+              <img
+                src={geographyShowcaseImage}
+                alt="SmartNoteAI Geography Resource Centre showing Survey of India Official Political Map of India 2026, 28 States & 8 UTs, Topographical Maps 1:50,000, World Atlas, 3D Globe with Solar Day/Night Terminator, Atlas Explorer, and GIS Thematic Lab"
+                className="window-screenshot"
+                width="1467"
+                height="956"
+                loading="lazy"
+              />
+            ) : (
+              <div className="video-player-container">
+                <video
+                  key={viewMode}
+                  className="demo-video-player"
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  disablePictureInPicture
+                  preload="auto"
+                  poster={geographyShowcaseImage}
+                  aria-label={activeTab.title}
+                >
+                  <source
+                    src={
+                      viewMode === 'physical'
+                        ? './videos/physical-map-india-demo.mp4'
+                        : './videos/state-map-india-demo.mp4'
+                    }
+                    type="video/mp4"
+                  />
+                </video>
+              </div>
+            )}
           </div>
         </div>
 

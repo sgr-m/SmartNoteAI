@@ -5,15 +5,17 @@
 # SmartNoteAI 🎓✨
 
 [![Official Website](https://img.shields.io/badge/Official%20Website-SmartNoteAI-0078D6?logo=googlechrome&logoColor=white)](https://sgr-m.github.io/SmartNoteAI/)
+[![Try Online Demo](https://img.shields.io/badge/Try%20Demo-Online%20Web%20Board-10b981?logo=googlechrome&logoColor=white)](https://sgr-m.github.io/SmartNoteAI/demo/)
 [![Release](https://img.shields.io/github/v/release/sgr-m/SmartNoteAI?color=blue&label=Windows%20Release)](https://github.com/sgr-m/SmartNoteAI/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?logo=windows)](https://github.com/sgr-m/SmartNoteAI/releases)
 [![Tests](https://img.shields.io/badge/Tests-Vitest%20Suite-brightgreen)](https://github.com/sgr-m/SmartNoteAI)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Contribute](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-**SmartNoteAI** is a high-performance, open-source interactive digital whiteboard, AI teaching assistant, and STEM/Geography classroom platform engineered for Windows 10 & 11. Built for educators, STEM instructors, geography teachers, remote tutors, and content creators, SmartNoteAI combines ultra-low-latency hardware stylus inking and 100% offline KaTeX/PDF teaching tools with AI lesson & diagram generation, drag-and-drop board insertion, one-click slide enhancement, an integrated multi-tab educational web browser, and an authoritative Survey of India Geography Resource Centre.
+**SmartNoteAI** is a high-performance, open-source interactive digital whiteboard, AI teaching assistant, and STEM/Geography classroom platform engineered for Windows 10 & 11. Built for educators, STEM instructors, geography teachers, remote tutors, and content creators, SmartNoteAI combines ultra-low-latency hardware stylus inking, element-based animations, Morph slide transitions, vector/GIF canvas assets, and 100% offline KaTeX/PDF teaching tools with multi-provider AI lesson & diagram generation, drag-and-drop board insertion, one-click slide enhancement, an integrated multi-tab educational web browser, and an authoritative Survey of India Geography Resource Centre.
 
-> 🌐 **Official SmartNoteAI Website**: Visit [https://sgr-m.github.io/SmartNoteAI/](https://sgr-m.github.io/SmartNoteAI/) for interactive feature demos, live video walkthrough, gallery, documentation, and verified installer downloads.
+> 🌐 **Official Website**: [https://sgr-m.github.io/SmartNoteAI/](https://sgr-m.github.io/SmartNoteAI/)  
+> 🚀 **Try Online Web Demo (No Install)**: [https://sgr-m.github.io/SmartNoteAI/demo/](https://sgr-m.github.io/SmartNoteAI/demo/)
 
 ---
 
@@ -29,13 +31,38 @@ Traditional digital whiteboard tools often suffer from sluggish inking, subscrip
 
 ---
 
-## ✨ New in v2.1.0: AI Teaching Assistant, Integrated Browser & Resource Platforms
+## ✨ What's New in v3.0.0: Modern UI, Element Animations, Morph Slides & Live Action Demos
+
+### 🎬 Live Feature Demos (Auto-Looping)
+
+| 1-Click AI Slide Enhance & Diagram Cards | Element Animations & Step Sequencer |
+| :---: | :---: |
+| ![1-Click AI Enhance Demo](assets/video/one-click-ai-enhance.gif) | ![Element Animations Demo](assets/video/element-animations-demo.gif) |
+| **Morph, Dissolve & Slide Transitions** | **Spotlight Aperture & Presentation Laser** |
+| ![Morph Slide Transitions Demo](assets/video/slide-transitions-morph.gif) | ![Spotlight and Laser Demo](assets/video/spotlight-laser-demo.gif) |
+
+<details open>
+<summary><strong>More Auto-Looping Classroom Clips: Stylus Pen Flyout & Survey of India Atlas</strong></summary>
+
+| Precision Pen Flyout & Laser Stylus | Survey of India Physical Map Annotation | 28 States & 8 UTs Interactive Boundaries |
+| :---: | :---: | :---: |
+| ![Precision Pen Demo](assets/video/pen-tool-demo.gif) | ![Physical Map Annotation Demo](assets/video/physical-map-india-demo.gif) | ![State Map Demo](assets/video/state-map-india-demo.gif) |
+
+</details>
+
+- **🎨 Modern Liquid-Glass UI & Updated Iconography**: Refreshed dark-classroom workspace with streamlined dock sizing, modern toolbar icons, SVG vector graphics, and native animated GIF playback directly on slides.
+- **🎞️ Element-Based Object Animations**: Assign multi-step **Entrance**, **Exit**, and drag-adjustable **Motion Path** animations to textboxes, shapes, formulas, images, and diagrams—complete with drag-to-reorder playback sequencer and speed controls.
+- **✨ Advanced Slide Transitions (`Morph`, `Dissolve`, `Push`, `Wipe`)**: Seamlessly animate matching objects between slides or apply smooth classroom presentation transitions.
+- **🤖 Enhanced AI Assistant & Auto-Model Discovery**: Expanded support across **11 AI providers** (Google Gemini, OpenAI, Claude/Anthropic, Groq, DeepSeek, Mistral, Cohere, OpenRouter, xAI Grok, Kimi, Ollama Offline) with API-key auto-detection, live available model fetching, and improved 1-Click AI Enhance reliability.
+- **📄 High-Fidelity PDF & Image Export Fixes**: Reliable multi-page PDF and crisp PNG/SVG export preserving vector clarity, math typography, and animations cleanly.
+
+---
 
 ### 1. 🤖 AI Teaching Assistant, AI Generation, Drag & Drop, AI Enhance & Ask AI
 ![SmartNoteAI Teaching Assistant and Whiteboard Canvas](assets/Screenshots/ai-teaching-assistant.jpg)
-*AI Teaching Assistant docked alongside the whiteboard: generating Vector Diagrams, Section Headers, Explanations, KaTeX Formulas ($E = h\nu = hc/\lambda$), Symbol Tables, Practice Lists, and Web Search results ready for Drag & Drop or 1-Click Insert.*
+*AI Teaching Assistant docked alongside the modernized v3.0 whiteboard: generating Vector Diagrams, Section Headers, Explanations, KaTeX Formulas ($E = h\nu = hc/\lambda$), Symbol Tables, Practice Lists, and Web Search results ready for Drag & Drop or 1-Click Insert.*
 
-- **Multi-Provider AI Generation**: Connect **Google Gemini** (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, etc.), **Ollama** (100% local offline models auto-detected on your PC), **DeepSeek**, **Groq Cloud**, **Kimi (Moonshot AI)**, **OpenAI**, or any OpenAI-compatible custom endpoint—with one-click quick prompts (`Explain Simply`, `Vector Diagram`, `3 Practice Questions`, `Step-by-Step Math`, `Real-World Analogy`, `Comparison Table`).
+- **Multi-Provider AI Generation & Live Model Fetching**: Auto-detect API keys across **Google Gemini**, **Ollama** (100% local offline models), **OpenAI**, **Claude**, **DeepSeek**, **Groq**, **OpenRouter**, **Kimi**, **Mistral**, **xAI**, or custom endpoints, fetch live models directly from your key, and use one-click quick prompts (`Explain Simply`, `Vector Diagram`, `3 Practice Questions`, `Step-by-Step Math`, `Real-World Analogy`, `Comparison Table`).
 - **Smart Modular Cards — Drag & Drop + 1-Click Insert**: Every AI response is automatically segmented into typed cards (`SECTION`, `EXPLANATION`, `FORMULA`, `PRACTICE / LIST`, `VECTOR DIAGRAM`, and `Web Images`) with **Drag** handles (drop directly onto any exact canvas location) and **+ Insert** buttons.
 - **1-Click ✨ AI Enhance (Full Slide & Textbox)**:
   - **Slide-Wide Enhance**: Intelligently restructures headings, formulas, tables, callout boxes, theme colors, borders, and non-overlapping layout across the entire board with step-by-step live feedback and full `Ctrl+Z` undo.
@@ -205,11 +232,11 @@ Always download official, virus-scanned releases from the project's original rep
 👉 [**Download Latest Windows Release (GitHub Releases)**](https://github.com/sgr-m/SmartNoteAI/releases)  
 🌐 **Official SmartNoteAI Website**: Visit [https://sgr-m.github.io/SmartNoteAI/](https://sgr-m.github.io/SmartNoteAI/) for more information and product updates.
 
-- **Installer File**: `SmartNoteAI.Setup.2.1.0.exe` (GitHub Releases — Windows x64 NSIS Setup)
+- **Installer File**: `SmartNoteAI.Setup.3.0.0.exe` (GitHub Releases — Windows x64 NSIS Setup)
 - **Verification**: Compare your downloaded installer's SHA-256 checksum against the digest published alongside the release asset on GitHub Releases (`latest.yml` / GitHub Release Assets).
 
 ### Installation Steps
-1. Download the latest `SmartNoteAI.Setup.2.1.0.exe` from the [Releases page](https://github.com/sgr-m/SmartNoteAI/releases).
+1. Download the latest `SmartNoteAI.Setup.3.0.0.exe` from the [Releases page](https://github.com/sgr-m/SmartNoteAI/releases).
 2. Double-click the downloaded executable to start the setup wizard.
 3. Select your installation folder, allow `.sbl` file association if desired, and create Desktop / Start Menu shortcuts.
 4. Click **Install**. Once finished, launch **SmartNoteAI** from the Start Menu, Desktop, or by double-clicking any saved `.sbl` lesson file.
@@ -274,7 +301,7 @@ npm test
 # 5. Build production Windows installer
 npm run dist
 ```
-The packaged NSIS installer will be located in `release/SmartNoteAI Setup 2.1.0.exe`.
+The packaged NSIS installer will be located in `release/SmartNoteAI Setup 3.0.0.exe`.
 
 ---
 

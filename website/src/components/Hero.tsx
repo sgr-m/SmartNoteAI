@@ -154,9 +154,9 @@ export const Hero: React.FC = () => {
 
             <img
               src={heroWhiteboard}
-              alt="SmartNoteAI digital whiteboard application interface with handwritten algebra notes, formulas, and floating dock"
+              alt="SmartNoteAI v3.0 digital whiteboard application interface with handwritten lecture notes, modern liquid glass dock, and toolbar"
               className="window-screenshot"
-              width="1962"
+              width="1920"
               height="1080"
               loading="eager"
             />
@@ -169,8 +169,8 @@ export const Hero: React.FC = () => {
               </svg>
             </div>
             <div className="tag-text">
-              <h4>AI Studio &amp; Stylus Digitizers Active</h4>
-              <p>AI Drag &amp; Drop &bull; Survey of India Atlas &bull; Offline KaTeX</p>
+              <h4>SmartNoteAI v3.0.0 &bull; Modern Studio</h4>
+              <p>Element Animations &bull; Morph Slides &bull; AI Enhance &bull; Offline KaTeX</p>
             </div>
           </div>
         </div>

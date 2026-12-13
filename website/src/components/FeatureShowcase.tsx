@@ -1,6 +1,45 @@
 import React from 'react';
 import { primaryFeatures, secondaryFeatures } from '../data/featuresData';
 
+const motionReels = [
+  {
+    id: 'element-animations',
+    tag: 'Animation Engine',
+    title: 'Element Animations & Step Sequencer',
+    description:
+      'Add Entrance effects, draggable Motion Paths, Exit animations, and drag-to-reorder playback steps right on the whiteboard.',
+    src: './videos/element-animations-demo.mp4',
+    accent: 'cyan',
+  },
+  {
+    id: 'slide-transitions',
+    tag: 'Slide Transitions',
+    title: 'Morph, Dissolve & Flow Transitions',
+    description:
+      'Smoothly morph matching formulas and diagrams between slides with adjustable timing and presentation-ready easing.',
+    src: './videos/slide-transitions-morph.mp4',
+    accent: 'indigo',
+  },
+  {
+    id: 'spotlight-laser',
+    tag: 'Presentation Mode',
+    title: 'Spotlight Aperture & Live Laser',
+    description:
+      'Dim surrounding clutter with an adjustable Spotlight beam and highlight key derivations using ephemeral laser trails.',
+    src: './videos/spotlight-laser-demo.mp4',
+    accent: 'amber',
+  },
+  {
+    id: 'precision-pen',
+    tag: 'Modern Ink UI',
+    title: 'Precision Pen Flyout & Laser Stylus',
+    description:
+      'Zero-latency pressure strokes, liquid-glass pen controls, highlighter blends, and dynamic tracing over charts.',
+    src: './videos/pen-tool-demo.mp4',
+    accent: 'emerald',
+  },
+];
+
 export const FeatureShowcase: React.FC = () => {
   const renderSecondaryIcon = (icon: string) => {
     switch (icon) {
@@ -62,12 +101,54 @@ export const FeatureShowcase: React.FC = () => {
     <section className="section" id="features">
       <div className="container">
         <div className="section-header">
-          <div className="section-kicker">Core Capabilities</div>
+          <div className="section-kicker">Core Capabilities &bull; v3.0.0</div>
           <h2 className="section-title">Engineered for the Modern STEM Classroom</h2>
           <p className="section-subtitle">
             SmartNoteAI solves the latency, subscription locks, and internet dependency of traditional boards. 
-            Here is how each capability transforms your teaching workflow.
+            Explore real auto-playing classroom workflows alongside our core teaching engine.
           </p>
+        </div>
+
+        {/* Bento Live Motion & Workflow Auto-Loop Grid */}
+        <div className="bento-reels-wrapper">
+          <div className="bento-reels-header">
+            <span className="bento-kicker-badge">
+              <span className="reel-live-dot" aria-hidden="true"></span>
+              <span>Live v3.0 Auto-Playing Motion &amp; Ink Suite</span>
+            </span>
+            <p className="bento-reels-sub">
+              Every capture below is recorded directly inside SmartNoteAI v3.0.0 and loops automatically in real time.
+            </p>
+          </div>
+
+          <div className="bento-reels-grid">
+            {motionReels.map((reel) => (
+              <div key={reel.id} className={`bento-reel-card bento-accent-${reel.accent}`}>
+                <div className="bento-reel-video-box">
+                  <video
+                    className="bento-reel-video"
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    disablePictureInPicture
+                    preload="auto"
+                    aria-label={reel.title}
+                  >
+                    <source src={reel.src} type="video/mp4" />
+                  </video>
+                  <span className="bento-reel-badge">
+                    <span className="reel-live-dot" aria-hidden="true"></span>
+                    {reel.tag}
+                  </span>
+                </div>
+                <div className="bento-reel-body">
+                  <h3>{reel.title}</h3>
+                  <p>{reel.description}</p>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* Primary Alternating Split Features */}
