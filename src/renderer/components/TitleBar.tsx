@@ -85,7 +85,7 @@ export function TitleBar({
               padding: '3px 10px',
             }}
           >
-            Web Demo • Essential Mode
+            Online Web Edition
           </span>
           <button
             type="button"
@@ -108,11 +108,14 @@ export function TitleBar({
             <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
               <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.401H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.951-1.751" />
             </svg>
-            <span>Download for Windows</span>
+            <span>Download Windows App</span>
           </button>
           <a
             href="../"
             style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
               fontSize: 11.5,
               fontWeight: 600,
               color: '#cbd5e1',
@@ -123,7 +126,10 @@ export function TitleBar({
               background: 'rgba(255,255,255,0.05)',
             }}
           >
-            ← Back to Site
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+            <span>Back to Site</span>
           </a>
         </div>
       ) : (

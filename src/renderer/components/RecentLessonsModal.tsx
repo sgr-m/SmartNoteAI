@@ -26,6 +26,13 @@ export function RecentLessonsModal({ onClose }: RecentLessonsModalProps): React.
         })
         .catch(() => setLoading(false));
     } else {
+      try {
+        const raw = localStorage.getItem('smartboard_web_recent_lessons');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setRecentList(parsed);
+        }
+      } catch {}
       setLoading(false);
     }
   }, []);
@@ -42,6 +49,9 @@ export function RecentLessonsModal({ onClose }: RecentLessonsModalProps): React.
       } catch (err) {
         console.error('Failed to load lesson:', err);
       }
+    } else if (!window.electronAPI) {
+      await openLesson();
+      onClose();
     }
   };
 

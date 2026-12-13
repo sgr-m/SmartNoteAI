@@ -30,8 +30,8 @@ export function isMarkdownSyntax(text: string): boolean {
   // LaTeX inline math or display math or commands
   if (/\$[^\$\n]+?\$/.test(text) || /\$\$[\s\S]*?\$\$/.test(text)) return true;
   if (/\\\(|\\\[|\\frac|\\sum|\\sqrt|\\int|\\cdot|\\left|\\right|\\pm/.test(text)) return true;
-  // Bold, italic, strikethrough
-  if (/\*\*[^*]+\*\*/.test(text) || /(^|[^\*])\*[^\*]+?\*([^\*]|$)/.test(text) || /~~[^~]+~~/.test(text)) return true;
+  // Bold, italic, strikethrough, underline, inline color
+  if (/\*\*[^*]+\*\*/.test(text) || /(^|[^\*])\*[^\*]+?\*([^\*]|$)/.test(text) || /~~[^~]+~~/.test(text) || /\+\+[^+]+\+\+/.test(text) || /\{color:[^}]+\}[\s\S]+?\{\/color\}/.test(text)) return true;
   // Markdown lists
   if (/^\s*[-*+]\s+/m.test(text) || /^\s*\d+\.\s+/m.test(text)) return true;
   // Markdown tables
@@ -118,8 +118,17 @@ export function renderInlineMarkdownAndLatex(line: string): string {
   // 4. Bold: **text**
   processed = processed.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 
-  // 5. Italic: *text* or _text_
+  // 5. Italic: *text*
   processed = processed.replace(/(^|[^\*])\*([^\*]+)\*([^\*]|$)/g, '$1<em>$2</em>$3');
+
+  // 5b. Underline: ++text++
+  processed = processed.replace(/\+\+([^+]+)\+\+/g, '<u>$1</u>');
+
+  // 5c. Inline color spans: {color:#hex}text{/color}
+  processed = processed.replace(
+    /\{color:(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)\}([\s\S]*?)\{\/color\}/g,
+    '<span style="color: $1;">$2</span>'
+  );
 
   // 6. Restore math tokens
   for (let i = 0; i < mathTokens.length; i++) {
@@ -300,7 +309,7 @@ export function markdownToHtml(rawMarkdown: string, customStyleId?: string): str
         listType = 'ul';
         htmlParts.push('<ul style="margin: 6px 0 6px 20px; padding: 0; list-style-type: disc;">');
       }
-      htmlParts.push(`<li style="margin: 4px 0; line-height: 1.45;">${renderInlineMarkdownAndLatex(bulletMatch[3])}</li>`);
+      htmlParts.push(`<li style="margin: 4px 0;">${renderInlineMarkdownAndLatex(bulletMatch[3])}</li>`);
       continue;
     }
 
@@ -313,7 +322,7 @@ export function markdownToHtml(rawMarkdown: string, customStyleId?: string): str
         listType = 'ol';
         htmlParts.push('<ol style="margin: 6px 0 6px 22px; padding: 0;">');
       }
-      htmlParts.push(`<li style="margin: 4px 0; line-height: 1.45;">${renderInlineMarkdownAndLatex(numMatch[3])}</li>`);
+      htmlParts.push(`<li style="margin: 4px 0;">${renderInlineMarkdownAndLatex(numMatch[3])}</li>`);
       continue;
     }
 
@@ -343,13 +352,19 @@ export function markdownToHtml(rawMarkdown: string, customStyleId?: string): str
 
     // 11. Standard Paragraph
     flushList();
-    htmlParts.push(`<p style="margin: 5px 0; line-height: 1.45;">${renderInlineMarkdownAndLatex(rawLine)}</p>`);
+    htmlParts.push(`<p style="margin: 5px 0;">${renderInlineMarkdownAndLatex(rawLine)}</p>`);
   }
 
   flushList();
   flushTable();
 
   return htmlParts.join('\n');
+}
+
+export interface MarkdownStyleOptions {
+  fontWeight?: number | string;
+  fontStyle?: string;
+  textDecoration?: string;
 }
 
 /**
@@ -361,13 +376,17 @@ export function measureMarkdownSize(
   fontFamily: string = 'Inter, -apple-system, sans-serif',
   maxWidth: number = 3840,
   lineHeight: number = 1.45,
-  textAlign: 'left' | 'center' | 'right' = 'left'
+  textAlign: 'left' | 'center' | 'right' = 'left',
+  styleOpts?: MarkdownStyleOptions
 ): { width: number; height: number } {
   if (!markdownContent || !markdownContent.trim()) {
     return { width: 320, height: 80 };
   }
 
-  const cacheKey = `${markdownContent}_${Math.round(fontSize)}_${maxWidth}_${lineHeight}_${textAlign}`;
+  const fw = styleOpts?.fontWeight ?? 400;
+  const fs = styleOpts?.fontStyle ?? 'normal';
+  const td = styleOpts?.textDecoration ?? 'none';
+  const cacheKey = `${markdownContent}_${Math.round(fontSize)}_${fontFamily}_${maxWidth}_${lineHeight}_${textAlign}_${fw}_${fs}_${td}`;
   const cached = markdownSizeCache.get(cacheKey);
   if (cached) return cached;
 
@@ -397,6 +416,9 @@ export function measureMarkdownSize(
     testEl.style.maxWidth = `${maxWidth}px`;
     testEl.style.fontSize = `${Math.max(14, Math.round(fontSize))}px`;
     testEl.style.fontFamily = fontFamily || 'Inter, -apple-system, sans-serif';
+    testEl.style.fontWeight = `${fw}`;
+    testEl.style.fontStyle = fs;
+    testEl.style.textDecoration = td;
     testEl.style.lineHeight = `${lineHeight || 1.45}`;
     testEl.style.textAlign = textAlign || 'left';
     testEl.style.padding = '0.5%';
@@ -456,12 +478,16 @@ export function markdownToSvgDataUrl(
   width: number = 800,
   height: number = 400,
   textAlign: 'left' | 'center' | 'right' = 'left',
-  lineHeight: number = 1.45
+  lineHeight: number = 1.45,
+  styleOpts?: MarkdownStyleOptions
 ): string {
   const w = Math.max(120, Math.round(width));
   const h = Math.max(50, Math.round(height));
   const rawHtml = markdownToHtml(markdownContent);
   const innerHtml = sanitizeHtmlForSvg(rawHtml);
+  const fw = styleOpts?.fontWeight ?? 400;
+  const fs = styleOpts?.fontStyle ?? 'normal';
+  const td = styleOpts?.textDecoration ?? 'none';
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
     <style>
@@ -478,6 +504,9 @@ export function markdownToSvgDataUrl(
         color: ${color};
         font-family: ${fontFamily || 'Inter, -apple-system, sans-serif'};
         font-size: ${Math.round(fontSize)}px;
+        font-weight: ${fw};
+        font-style: ${fs};
+        text-decoration: ${td};
         line-height: ${lineHeight || 1.45};
         text-align: ${textAlign || 'left'};
         width: 100%;
@@ -487,12 +516,20 @@ export function markdownToSvgDataUrl(
         padding: 0.5% !important;
         word-wrap: break-word;
       }
-      .md-container p {
+      .md-container p,
+      .md-container li,
+      .md-container blockquote {
         text-align: ${textAlign || 'left'};
         line-height: ${lineHeight || 1.45};
+        font-weight: ${fw};
+        font-style: ${fs};
+        text-decoration: ${td === 'none' ? 'inherit' : td};
       }
       .md-container .md-heading {
         text-align: ${textAlign || 'left'};
+        line-height: ${lineHeight || 1.45};
+        font-style: ${fs};
+        text-decoration: ${td === 'none' ? 'inherit' : td};
       }
       /* ]]> */
     </style>
@@ -505,6 +542,8 @@ export function markdownToSvgDataUrl(
 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
+
+const pendingMarkdownCallbacks = new Map<string, Set<() => void>>();
 
 /**
  * Get or load cached HTMLImageElement for canvas drawing of Markdown
@@ -519,25 +558,71 @@ export function getCachedMarkdownImage(
   height: number,
   onLoadCallback?: () => void,
   textAlign: 'left' | 'center' | 'right' = 'left',
-  lineHeight: number = 1.45
+  lineHeight: number = 1.45,
+  styleOpts?: MarkdownStyleOptions
 ): HTMLImageElement | null {
-  const cacheKey = `${id}_${markdownContent}_${color}_${Math.round(fontSize)}_${Math.round(width)}_${Math.round(height)}_${textAlign}_${lineHeight}`;
-  const cached = markdownImageCache.get(cacheKey);
-  if (cached && cached.complete && cached.naturalWidth > 0) {
-    return cached;
+  const fw = styleOpts?.fontWeight ?? 400;
+  const fs = styleOpts?.fontStyle ?? 'normal';
+  const td = styleOpts?.textDecoration ?? 'none';
+  const cacheKey = `${id}_${markdownContent}_${color}_${Math.round(fontSize)}_${fontFamily}_${Math.round(width)}_${Math.round(height)}_${textAlign}_${lineHeight}_${fw}_${fs}_${td}`;
+  let cached = markdownImageCache.get(cacheKey);
+  if (cached && cached.complete) {
+    if (cached.naturalWidth > 0) {
+      return cached;
+    }
+    markdownImageCache.delete(cacheKey);
+    pendingMarkdownCallbacks.delete(cacheKey);
+    cached = undefined;
   }
 
-  const dataUrl = markdownToSvgDataUrl(markdownContent, color, fontSize, fontFamily, width, height, textAlign, lineHeight);
-  const img = new Image();
-  img.onload = () => {
-    onLoadCallback?.();
-  };
-  img.onerror = (e) => {
-    console.error('Failed to load markdown SVG dataUrl for', id, e);
-  };
-  img.src = dataUrl;
-  markdownImageCache.set(cacheKey, img);
-  return img;
+  if (typeof Image === 'undefined') {
+    return null;
+  }
+
+  if (onLoadCallback) {
+    let callbacks = pendingMarkdownCallbacks.get(cacheKey);
+    if (!callbacks) {
+      callbacks = new Set();
+      pendingMarkdownCallbacks.set(cacheKey, callbacks);
+    }
+    callbacks.add(onLoadCallback);
+  }
+
+  if (!cached) {
+    const dataUrl = markdownToSvgDataUrl(markdownContent, color, fontSize, fontFamily, width, height, textAlign, lineHeight, styleOpts);
+    const img = new Image();
+
+    const flushCallbacks = () => {
+      const callbacks = pendingMarkdownCallbacks.get(cacheKey);
+      pendingMarkdownCallbacks.delete(cacheKey);
+      if (callbacks) {
+        callbacks.forEach((cb) => {
+          try {
+            cb();
+          } catch (err) {
+            console.warn('Markdown SVG onload callback error', err);
+          }
+        });
+      }
+    };
+
+    img.onload = flushCallbacks;
+    img.onerror = (e) => {
+      console.error('Failed to load markdown SVG dataUrl for', id, e);
+      markdownImageCache.delete(cacheKey);
+      pendingMarkdownCallbacks.delete(cacheKey);
+    };
+
+    markdownImageCache.set(cacheKey, img);
+    img.src = dataUrl;
+    if (img.complete && img.naturalWidth > 0) {
+      flushCallbacks();
+      return img;
+    }
+    return img;
+  }
+
+  return cached;
 }
 
 export function clearMarkdownImageCache(): void {

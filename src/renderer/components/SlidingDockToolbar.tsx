@@ -206,7 +206,13 @@ export function SlidingDockToolbar({
           title="Spotlight: Focus audience attention on a specific area"
           aria-label="Spotlight"
         >
-          <span className="dock-btn-icon">🔦</span>
+          <span className="dock-btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="9" fill="rgba(251, 191, 36, 0.14)" />
+              <circle cx="12" cy="12" r="3.5" />
+              <path d="M12 2v2M12 20v2M2 12h2M20 12h2" />
+            </svg>
+          </span>
           <span className="dock-btn-label">Spotlight</span>
         </button>
 
@@ -218,7 +224,12 @@ export function SlidingDockToolbar({
           title="Insert Vector Diagram (Mermaid, Function Graphs, 2D Geometry, Logic Circuits, Timing, TikZ)"
           aria-label="Insert Vector Diagram"
         >
-          <span className="dock-btn-icon">📐</span>
+          <span className="dock-btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 19L19 3v16H3z" fill="rgba(168, 85, 247, 0.16)" />
+              <path d="M9.5 16H16V9.5" />
+            </svg>
+          </span>
           <span className="dock-btn-label">Diagrams</span>
         </button>
 
@@ -230,7 +241,13 @@ export function SlidingDockToolbar({
           title="Educational Web Browser (Google, Images & Wikipedia) — Search web & paste to board (Ctrl+Shift+B)"
           aria-label="Web Browser"
         >
-          <span className="dock-btn-icon">🌐</span>
+          <span className="dock-btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="9" fill="rgba(56, 189, 248, 0.14)" />
+              <ellipse cx="12" cy="12" rx="4" ry="9" />
+              <path d="M3.5 9h17M3.5 15h17" />
+            </svg>
+          </span>
           <span className="dock-btn-label">Browser</span>
         </button>
 
@@ -242,7 +259,12 @@ export function SlidingDockToolbar({
           title="Desktop Annotation: Draw directly over any open application"
           aria-label="Desktop Annotation"
         >
-          <span className="dock-btn-icon">✏️</span>
+          <span className="dock-btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f97316" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" fill="rgba(249, 115, 22, 0.16)" />
+            </svg>
+          </span>
           <span className="dock-btn-label">Annotate</span>
         </button>
 
@@ -254,7 +276,12 @@ export function SlidingDockToolbar({
           title="Classroom Timer & Stopwatch"
           aria-label="Classroom Timer"
         >
-          <span className="dock-btn-icon">⏱️</span>
+          <span className="dock-btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="13" r="8" fill="rgba(244, 63, 94, 0.14)" />
+              <path d="M12 9v4l2.8 1.8M9 2h6M12 2v3" />
+            </svg>
+          </span>
           <span className="dock-btn-label">Timer</span>
         </button>
 
@@ -266,7 +293,13 @@ export function SlidingDockToolbar({
           title="Screen Capture: Snip region or window and insert onto board"
           aria-label="Screen Capture"
         >
-          <span className="dock-btn-icon">📸</span>
+          <span className="dock-btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="6" width="18" height="13" rx="2.2" fill="rgba(34, 211, 238, 0.14)" />
+              <path d="M8.5 6L10 4h4l1.5 2" />
+              <circle cx="12" cy="12.5" r="3" />
+            </svg>
+          </span>
           <span className="dock-btn-label">Capture</span>
         </button>
 
@@ -278,7 +311,16 @@ export function SlidingDockToolbar({
           title="Classroom Activities: Student Picker, Timer, Dice & Interactive Games"
           aria-label="Classroom Activities"
         >
-          <span className="dock-btn-icon">🎲</span>
+          <span className="dock-btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="4" y="4" width="16" height="16" rx="3" fill="rgba(52, 211, 153, 0.14)" />
+              <circle cx="9" cy="9" r="1.2" fill="#34d399" stroke="none" />
+              <circle cx="15" cy="9" r="1.2" fill="#34d399" stroke="none" />
+              <circle cx="12" cy="12" r="1.2" fill="#34d399" stroke="none" />
+              <circle cx="9" cy="15" r="1.2" fill="#34d399" stroke="none" />
+              <circle cx="15" cy="15" r="1.2" fill="#34d399" stroke="none" />
+            </svg>
+          </span>
           <span className="dock-btn-label">Activities</span>
         </button>
 

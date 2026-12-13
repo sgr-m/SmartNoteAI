@@ -80,7 +80,7 @@ export function MenuFlyout({
   const [activeTab, setActiveTab] = useState<'file' | 'mode' | 'import' | 'export' | 'settings' | 'help' | 'update'>('file');
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
-    currentVersion: '0.2.0',
+    currentVersion: '3.0.0',
   });
 
   useEffect(() => {
@@ -129,8 +129,8 @@ export function MenuFlyout({
         setUpdateState((prev) => ({
           ...prev,
           status: 'not-available',
-          currentVersion: '0.2.0',
-          latestVersion: '0.2.0',
+          currentVersion: '3.0.0',
+          latestVersion: '3.0.0',
         }));
       }, 500);
     }
@@ -247,14 +247,6 @@ export function MenuFlyout({
           <button
             className="menu-category-btn"
             onClick={() => {
-              if (webDemo) {
-                triggerDemoUpgrade(
-                  'Print & Classroom Handouts',
-                  'Print formatted lessons directly or export multi-slide PDFs in the SmartNoteAI Windows desktop app.'
-                );
-                onClose();
-                return;
-              }
               window.print();
               onClose();
             }}
@@ -342,39 +334,21 @@ export function MenuFlyout({
               </button>
               <button
                 className="submenu-tile-btn"
-                onClick={() =>
-                  handleAction(() =>
-                    webDemo
-                      ? triggerDemoUpgrade('Open Local Lesson (.sbl)', 'Open, edit, and save native .sbl files on disk in the Windows Desktop app.')
-                      : openLesson()
-                  )
-                }
+                onClick={() => handleAction(openLesson)}
               >
                 <div className="submenu-icon-box tone-amber"><MenuIcon name="openFolder" size={22} /></div>
                 <span className="submenu-label">Open...</span>
               </button>
               <button
                 className="submenu-tile-btn"
-                onClick={() =>
-                  handleAction(() =>
-                    webDemo
-                      ? triggerDemoUpgrade('Save Lesson (.sbl)', 'Save native multi-page lessons locally in the Windows Desktop app.')
-                      : saveLesson()
-                  )
-                }
+                onClick={() => handleAction(saveLesson)}
               >
                 <div className="submenu-icon-box tone-indigo"><MenuIcon name="save" size={22} /></div>
                 <span className="submenu-label">Save</span>
               </button>
               <button
                 className="submenu-tile-btn"
-                onClick={() =>
-                  handleAction(() =>
-                    webDemo
-                      ? triggerDemoUpgrade('Save Lesson As (.sbl)', 'Save native multi-page lessons locally in the Windows Desktop app.')
-                      : saveLessonAs()
-                  )
-                }
+                onClick={() => handleAction(saveLessonAs)}
               >
                 <div className="submenu-icon-box tone-cyan"><MenuIcon name="saveAs" size={22} /></div>
                 <span className="submenu-label">Save As...</span>

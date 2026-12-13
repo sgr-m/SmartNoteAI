@@ -6,6 +6,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { Page, StrokeObject, ShapeObject, TextObject, ImageObject, VideoObject, TransitionType } from '../../shared/types';
+import { TRANSITIONS_CATALOG, getTransitionMeta } from '../../shared/transitions';
 import { detectTextFormatMode } from '../services/formatDetectionService';
 import { markdownToHtml } from '../services/markdownRenderService';
 import { renderLatexHtml } from '../services/latexService';
@@ -266,16 +267,6 @@ export function renderPageThumbnailSvg(page: Page): React.ReactElement {
   );
 }
 
-const TRANSITIONS: { id: TransitionType; name: string; icon: string }[] = [
-  { id: 'none', name: 'None', icon: '⏹️' },
-  { id: 'fade', name: 'Fade', icon: '🌫️' },
-  { id: 'slide-left', name: 'Slide Left', icon: '⬅️' },
-  { id: 'slide-right', name: 'Slide Right', icon: '➡️' },
-  { id: 'slide-up', name: 'Slide Up', icon: '⬆️' },
-  { id: 'slide-down', name: 'Slide Down', icon: '⬇️' },
-  { id: 'wipe', name: 'Wipe', icon: '🧹' },
-];
-
 interface PagePanelProps {
   onClose?: () => void;
   onOpenTemplates?: () => void;
@@ -403,16 +394,30 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
   };
 
   const setPageTransition = (index: number, transitionType: TransitionType) => {
+    const meta = getTransitionMeta(transitionType);
     docDispatch({
       type: 'SET_PAGE_TRANSITION',
       pageIndex: index,
       transition: {
         type: transitionType,
-        duration: 400,
+        duration: meta.defaultDuration || 450,
       },
     });
     setOpenTransitionMenuIndex(null);
-    setToastMessage?.(`Transition set to ${transitionType}`);
+    setToastMessage?.(`Transition set to ${meta.name}`);
+  };
+
+  const applyTransitionToAllSlides = (transitionType: TransitionType) => {
+    const meta = getTransitionMeta(transitionType);
+    docDispatch({
+      type: 'SET_ALL_PAGES_TRANSITION',
+      transition: {
+        type: transitionType,
+        duration: meta.defaultDuration || 450,
+      },
+    });
+    setOpenTransitionMenuIndex(null);
+    setToastMessage?.(`Applied "${meta.name}" transition to all ${lesson.pages.length} slides`);
   };
 
   return (
@@ -508,7 +513,7 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
           const isCurrent = index === currentPageIndex;
           const isSelected = selectedIndices.has(index);
           const currentTransition = page.transition?.type || 'none';
-          const transitionInfo = TRANSITIONS.find((t) => t.id === currentTransition) || TRANSITIONS[0];
+          const transitionInfo = getTransitionMeta(currentTransition);
 
           return (
             <div
@@ -662,17 +667,30 @@ export function PagePanel({ onClose, onOpenTemplates, onOpenMetadata, onOpenGrid
 
                   {openTransitionMenuIndex === index && (
                     <div className="transition-popup-dropdown">
-                      <div className="trans-dropdown-header">Page Transition</div>
-                      {TRANSITIONS.map((t) => (
+                      <div className="trans-dropdown-header">
+                        <span>Page Transition</span>
                         <button
-                          key={t.id}
-                          className={`trans-option-row ${currentTransition === t.id ? 'active' : ''}`}
-                          onClick={() => setPageTransition(index, t.id)}
+                          type="button"
+                          className="trans-apply-all-btn"
+                          onClick={() => applyTransitionToAllSlides(currentTransition)}
+                          title="Apply this transition to every slide in the lesson"
                         >
-                          <span>{t.icon}</span>
-                          <span>{t.name}</span>
+                          Apply All
                         </button>
-                      ))}
+                      </div>
+                      <div className="trans-options-grid">
+                        {TRANSITIONS_CATALOG.map((t) => (
+                          <button
+                            key={t.id}
+                            className={`trans-option-row ${currentTransition === t.id ? 'active' : ''} ${t.id === 'morph' ? 'is-morph' : ''}`}
+                            onClick={() => setPageTransition(index, t.id)}
+                            title={t.description}
+                          >
+                            <span>{t.icon}</span>
+                            <span>{t.name}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>

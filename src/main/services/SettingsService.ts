@@ -5,6 +5,7 @@
 import { DatabaseService } from './DatabaseService';
 import path from 'path';
 import { app } from 'electron';
+import type { AIProviderType } from '../../shared/aiPresentationTypes';
 
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system';
@@ -15,7 +16,7 @@ export interface AppSettings {
   resourceLibraryPath: string;
   showGridByDefault: boolean;
   highDpiEnabled: boolean;
-  aiDefaultProvider: 'openai' | 'gemini' | 'ollama' | 'custom-openai';
+  aiDefaultProvider: AIProviderType;
   aiSelectedModel: string;
   aiCustomEndpoint: string;
   aiRequestTimeoutSeconds: number;

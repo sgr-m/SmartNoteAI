@@ -6,4 +6,5 @@
 export * from './providerAdapter';
 export * from './openaiAdapter';
 export * from './geminiAdapter';
+export * from './anthropicAdapter';
 export * from './ollamaAdapter';

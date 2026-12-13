@@ -45,35 +45,30 @@ describe('Desktop and Presentation Mode Taskbar Suppression', () => {
     };
   });
 
-  it('elevates window to screen-saver level above Windows taskbar when entering presentation mode', () => {
+  it('uses native non-topmost fullscreen so external apps can open in front of presentation mode', () => {
     const handleSetFullScreen = (win: any, flag?: boolean) => {
       const next = flag !== undefined ? flag : !win.isFullScreen();
-      if (next) {
-        win.setAlwaysOnTop(true, 'screen-saver');
-        win.setFullScreen(true);
-      } else {
-        win.setAlwaysOnTop(false);
-        win.setFullScreen(false);
-      }
+      win.setAlwaysOnTop(false);
+      win.setFullScreen(next);
       return next;
     };
 
     const res = handleSetFullScreen(mockWin, true);
     expect(res).toBe(true);
-    expect(mockWin.setAlwaysOnTop).toHaveBeenCalledWith(true, 'screen-saver');
+    expect(mockWin.setAlwaysOnTop).toHaveBeenCalledWith(false);
     expect(mockWin.setFullScreen).toHaveBeenCalledWith(true);
-    expect(callOrder[0]).toBe('setAlwaysOnTop(true, screen-saver)');
+    expect(callOrder[0]).toBe('setAlwaysOnTop(false, default)');
     expect(callOrder[1]).toBe('setFullScreen(true)');
   });
 
-  it('restores main window to screen-saver fullscreen BEFORE showing to eliminate taskbar flicker', () => {
+  it('restores main window fullscreen with normal z-order after desktop mode', () => {
     let wasFullScreenBeforeDesktop = true;
 
     const restoreMainWindowState = (win: any) => {
       if (!win || win.isDestroyed()) return;
 
       if (wasFullScreenBeforeDesktop) {
-        win.setAlwaysOnTop(true, 'screen-saver');
+        win.setAlwaysOnTop(false);
         if (!win.isFullScreen()) {
           win.setFullScreen(true);
         }
@@ -88,13 +83,7 @@ describe('Desktop and Presentation Mode Taskbar Suppression', () => {
 
     restoreMainWindowState(mockWin);
 
-    // Verify order of calls:
-    // 1. setAlwaysOnTop(true, 'screen-saver')
-    // 2. setFullScreen(true)
-    // 3. show()
-    // 4. focus()
-    // 5. send('window:setPresentationMode', true)
-    const alwaysOnTopIdx = callOrder.indexOf('setAlwaysOnTop(true, screen-saver)');
+    const alwaysOnTopIdx = callOrder.indexOf('setAlwaysOnTop(false, default)');
     const fullScreenIdx = callOrder.indexOf('setFullScreen(true)');
     const showIdx = callOrder.indexOf('show()');
 

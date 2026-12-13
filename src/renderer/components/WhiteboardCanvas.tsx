@@ -2,9 +2,28 @@
  * WhiteboardCanvas — Interactive drawing, shape, eraser, selection, and text canvas surface
  */
 
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useCallback, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { DrawingEngine, SMARTBOARD_ARROW_CURSOR } from '../engine/DrawingEngine';
+import { getTransitionMeta } from '../../shared/transitions';
+import { prewarmPageAssets } from '../utils/prewarmSlideAssets';
+import {
+  ENTRY_ANIMATIONS_CATALOG,
+  EXIT_ANIMATIONS_CATALOG,
+  MOTION_ANIMATIONS_CATALOG,
+  computePageRuntimeTransforms,
+  getAnimationCatalogItem,
+  getDefaultMotionPathPoints,
+  getNextAnimationOrder,
+  hasPageAnimations,
+} from '../utils/elementAnimationEngine';
+import {
+  easeInOutCubic,
+  getTransitionKeyframes,
+  interpolateMorphFrame,
+  lerpColor,
+  matchMorphObjects,
+} from '../utils/morphTransition';
 import {
   StrokeObject,
   Page,
@@ -16,6 +35,11 @@ import {
   GroupObject,
   Point,
   BoundingBox,
+  ElementAnimationEffect,
+  ElementAnimationStep,
+  EntryAnimationEffect,
+  ExitAnimationEffect,
+  MotionPathEffect,
 } from '../../shared/types';
 import { InlineTextEditor } from './InlineTextEditor';
 import { AddToResourceLibraryModal } from './AddToResourceLibraryModal';
@@ -238,7 +262,22 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     closeAllPopups,
     undo,
     redo,
+    slideAnimationStep,
+    activeAnimationTransition,
+    isPresentationMode: appIsPresentationMode,
+    isAnimSequencePaneOpen,
+    focusedAnimationTarget,
+    previewAnimationStep,
+    updateAnimationStepDuration,
+    setObjectAnimations,
+    removePageAnimationStep,
+    clearCurrentPageAnimations,
+    saveCleanLessonCopy,
+    resetSlideAnimationStep,
+    stepAnimationForward,
   } = useAppContext();
+
+  const effectivePresentationMode = Boolean(props?.isPresentationMode ?? appIsPresentationMode);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -321,15 +360,70 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
   const [showGisModal, setShowGisModal] = useState(false);
 
   // Vertical Selection Pill Active Flyout Menu
-  const [activeFlyout, setActiveFlyout] = useState<'none' | 'palette' | 'layer' | 'more' | 'thickness' | 'imageFit'>('none');
+  const [activeFlyout, setActiveFlyout] = useState<'none' | 'palette' | 'layer' | 'more' | 'thickness' | 'imageFit' | 'animate'>('none');
+  const [lockedAnimateOpen, setLockedAnimateOpen] = useState(false);
+  const [animateSubmenu, setAnimateSubmenu] = useState<'categories' | 'entry' | 'motion' | 'exit'>('categories');
+  const [animateAddMode, setAnimateAddMode] = useState(false);
+  const [drawingMotionPathObjId, setDrawingMotionPathObjId] = useState<string | null>(null);
 
   // Close flyouts on selection change
   useEffect(() => {
     setActiveFlyout('none');
+    setLockedAnimateOpen(false);
+    setAnimateSubmenu('categories');
+    setAnimateAddMode(false);
   }, [selectedObject?.id]);
+
+  // Cancel custom motion path drawing on Escape or page switch
+  useEffect(() => {
+    if (!drawingMotionPathObjId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        engineRef.current?.cancelMotionPathDrawing();
+        setDrawingMotionPathObjId(null);
+        setToastMessage('Cancelled custom motion path');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawingMotionPathObjId, setToastMessage]);
+
+  useEffect(() => {
+    engineRef.current?.cancelMotionPathDrawing();
+    setDrawingMotionPathObjId(null);
+  }, [docState.currentPageIndex]);
 
   const currentPageIndex = docState.currentPageIndex;
   const currentPage = docState.lesson.pages[currentPageIndex];
+
+  // Non-destructive runtime transforms for per-element canvas animations
+  const runtimeAnimationTransforms = React.useMemo(() => {
+    const focusObjId =
+      isAnimSequencePaneOpen && !effectivePresentationMode
+        ? focusedAnimationTarget?.objectId ?? null
+        : null;
+    return computePageRuntimeTransforms(
+      currentPage,
+      slideAnimationStep,
+      activeAnimationTransition?.step ?? null,
+      activeAnimationTransition?.progress ?? 1,
+      !effectivePresentationMode,
+      focusObjId
+    );
+  }, [
+    currentPage,
+    slideAnimationStep,
+    activeAnimationTransition,
+    effectivePresentationMode,
+    isAnimSequencePaneOpen,
+    focusedAnimationTarget,
+  ]);
+
+  useEffect(() => {
+    if (!engineRef.current) return;
+    if (isMorphAnimatingRef.current || isTransitionPreparingRef.current) return;
+    engineRef.current.setAnimationState(runtimeAnimationTransforms, effectivePresentationMode);
+  }, [runtimeAnimationTransforms, effectivePresentationMode]);
 
   // Dynamic refs to guarantee callbacks never close over stale page indices or page data
   const currentPageIndexRef = useRef(currentPageIndex);
@@ -341,48 +435,86 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
   const selectedObjectRef = useRef(selectedObject);
   selectedObjectRef.current = selectedObject;
 
-  // Slide Transitions (Section 10)
-  const [activeTransitionClass, setActiveTransitionClass] = useState<string>('');
-  const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
+  // Slide Transitions & PowerPoint-style Morph Engine (pre-paint useLayoutEffect prevents any blink)
+  const surfaceContainerRef = useRef<HTMLDivElement | null>(null);
   const transitionUnderlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevPageIndexRef = useRef<number>(currentPageIndex);
+  const prevPageRef = useRef<Page | undefined>(currentPage);
+  const activeAnimationsRef = useRef<Animation[]>([]);
+  const morphRafRef = useRef<number | null>(null);
+  const isMorphAnimatingRef = useRef<boolean>(false);
+  const isTransitionPreparingRef = useRef<boolean>(false);
+  const transitionRunIdRef = useRef<number>(0);
+  const skipNextCommittedRedrawRef = useRef<boolean>(false);
+  const skipNextBackgroundRedrawRef = useRef<boolean>(false);
+  const transitionStartRafRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (prevPageIndexRef.current !== currentPageIndex) {
-      prevPageIndexRef.current = currentPageIndex;
-      const transType = currentPage?.transition?.type;
-      if (transType && transType !== 'none' && !reducedMotion) {
-        // Snapshot the outgoing page onto underlay to prevent black screen flashing
-        const underlay = transitionUnderlayCanvasRef.current;
-        const bgCanvas = bgCanvasRef.current;
-        const comCanvas = committedCanvasRef.current;
-        if (underlay && bgCanvas && comCanvas && bgCanvas.width > 0 && bgCanvas.height > 0) {
-          underlay.width = bgCanvas.width;
-          underlay.height = bgCanvas.height;
-          const uctx = underlay.getContext('2d');
-          if (uctx) {
-            uctx.clearRect(0, 0, underlay.width, underlay.height);
-            uctx.drawImage(bgCanvas, 0, 0);
-            uctx.drawImage(comCanvas, 0, 0);
-          }
-          setIsTransitioning(true);
-        }
-
-        const cls = `canvas-trans-${transType}`;
-        setActiveTransitionClass(cls);
-        const dur = currentPage?.transition?.duration || 400;
-        const timer = setTimeout(() => {
-          setActiveTransitionClass('');
-          setIsTransitioning(false);
-          if (underlay) {
-            const uctx = underlay.getContext('2d');
-            uctx?.clearRect(0, 0, underlay.width, underlay.height);
-          }
-        }, dur);
-        return () => clearTimeout(timer);
-      }
+  const stopActiveTransition = useCallback(() => {
+    transitionRunIdRef.current += 1;
+    if (transitionStartRafRef.current !== null) {
+      cancelAnimationFrame(transitionStartRafRef.current);
+      transitionStartRafRef.current = null;
     }
-  }, [currentPageIndex, currentPage?.transition, reducedMotion]);
+    for (const anim of activeAnimationsRef.current) {
+      try {
+        anim.cancel();
+      } catch {}
+    }
+    activeAnimationsRef.current = [];
+    if (morphRafRef.current !== null) {
+      cancelAnimationFrame(morphRafRef.current);
+      morphRafRef.current = null;
+    }
+    isMorphAnimatingRef.current = false;
+    isTransitionPreparingRef.current = false;
+    const surfaceEl = surfaceContainerRef.current;
+    if (surfaceEl) {
+      surfaceEl.style.visibility = 'visible';
+      surfaceEl.style.opacity = '';
+      surfaceEl.style.transform = '';
+      surfaceEl.style.clipPath = '';
+    }
+    const underlay = transitionUnderlayCanvasRef.current;
+    if (underlay) {
+      underlay.style.display = 'none';
+      const uctx = underlay.getContext('2d');
+      uctx?.clearRect(0, 0, underlay.width, underlay.height);
+    }
+  }, []);
+
+  useEffect(() => stopActiveTransition, [stopActiveTransition]);
+
+  // Proactively pre-warm neighboring slides & lesson assets so Next/Prev slide switches are instant with zero pop-in
+  useEffect(() => {
+    const pages = docState.lesson.pages;
+    if (!pages || pages.length === 0) return;
+
+    const indicesToWarm = [
+      currentPageIndex,
+      currentPageIndex + 1,
+      currentPageIndex - 1,
+      currentPageIndex + 2,
+    ].filter((idx) => idx >= 0 && idx < pages.length);
+
+    for (const idx of indicesToWarm) {
+      prewarmPageAssets(pages[idx]);
+    }
+
+    let cancelled = false;
+    const idleTimer = setTimeout(() => {
+      if (cancelled) return;
+      for (let i = 0; i < pages.length && i < 16; i++) {
+        if (!indicesToWarm.includes(i)) {
+          prewarmPageAssets(pages[i]);
+        }
+      }
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(idleTimer);
+    };
+  }, [currentPageIndex, docState.lesson.pages]);
 
 
 
@@ -708,7 +840,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
   }, [setSelectedObject]);
 
   // ─── Background & Page Framing Rendering ──────────────────────────────────
-  const drawBackground = useCallback((width: number, height: number) => {
+  const drawBackground = useCallback((width: number, height: number, overrideBgColor?: string) => {
     const canvas = bgCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -730,7 +862,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     const panY = toolState.panY;
 
     // 1. Fill canvas base color
-    ctx.fillStyle = bg.color || '#1a1a2e';
+    ctx.fillStyle = overrideBgColor || bg.color || '#1a1a2e';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // 2. Custom image background
@@ -1486,6 +1618,197 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     closeAllPopups,
   ]);
 
+  // Coordinate page-switch transitions synchronously BEFORE paint (eliminates 1-frame blink)
+  useLayoutEffect(() => {
+    if (prevPageIndexRef.current === currentPageIndex) {
+      prevPageRef.current = currentPage;
+      return;
+    }
+
+    const outgoingPage = prevPageRef.current;
+    prevPageIndexRef.current = currentPageIndex;
+    prevPageRef.current = currentPage;
+
+    stopActiveTransition();
+    const runId = transitionRunIdRef.current;
+
+    const transType = currentPage?.transition?.type || 'none';
+    if (!currentPage) {
+      return;
+    }
+
+    const underlay = transitionUnderlayCanvasRef.current;
+    const surfaceEl = surfaceContainerRef.current;
+    const bgCanvas = bgCanvasRef.current;
+    const comCanvas = committedCanvasRef.current;
+    const container = containerRef.current;
+    const rect = container?.getBoundingClientRect();
+
+    // Pre-check whether incoming slide's HTML/Markdown/LaTeX/Image assets are already decoded in cache
+    const { allReady, waitReady } = prewarmPageAssets(currentPage);
+
+    const startVisualOrMorphTransition = () => {
+      if (transitionRunIdRef.current !== runId) return;
+      isTransitionPreparingRef.current = false;
+
+      if (surfaceEl) {
+        surfaceEl.style.visibility = 'visible';
+      }
+
+      if (transType === 'none' || reducedMotion) {
+        if (rect && rect.width > 0 && rect.height > 0) {
+          drawBackground(rect.width, rect.height);
+        }
+        engineRef.current?.redrawCommitted(currentPage.objects, null, null, true);
+        if (underlay) {
+          underlay.style.display = 'none';
+          underlay.getContext('2d')?.clearRect(0, 0, underlay.width, underlay.height);
+        }
+        return;
+      }
+
+      const meta = getTransitionMeta(transType);
+      const dur = Math.max(150, currentPage.transition?.duration || meta.defaultDuration || 450);
+
+      // Case 1: PowerPoint-style Morph Transition
+      if (transType === 'morph' && outgoingPage && engineRef.current) {
+        if (underlay) {
+          underlay.style.display = 'none';
+        }
+        const match = matchMorphObjects(outgoingPage.objects, currentPage.objects);
+        const fromBg = outgoingPage.background?.color || '#1b4332';
+        const toBg = currentPage.background?.color || '#1b4332';
+        isMorphAnimatingRef.current = true;
+
+        const renderFrame = (rawT: number) => {
+          if (!engineRef.current) return;
+          const e = easeInOutCubic(rawT);
+          const liveRect = containerRef.current?.getBoundingClientRect() || rect;
+          if (liveRect && liveRect.width > 0 && liveRect.height > 0) {
+            drawBackground(liveRect.width, liveRect.height, lerpColor(fromBg, toBg, e));
+          }
+          const frameObjs = interpolateMorphFrame(match, rawT);
+          engineRef.current.redrawCommitted(frameObjs, null, null, true);
+        };
+
+        renderFrame(0);
+        transitionStartRafRef.current = requestAnimationFrame(() => {
+          transitionStartRafRef.current = null;
+          if (!isMorphAnimatingRef.current || transitionRunIdRef.current !== runId) return;
+          const startTime = performance.now();
+
+          const step = (now: number) => {
+            if (!isMorphAnimatingRef.current || transitionRunIdRef.current !== runId) return;
+            const rawT = Math.min(1, (now - startTime) / dur);
+            if (rawT < 1) {
+              renderFrame(rawT);
+              morphRafRef.current = requestAnimationFrame(step);
+            } else {
+              isMorphAnimatingRef.current = false;
+              morphRafRef.current = null;
+              const liveRect = containerRef.current?.getBoundingClientRect() || rect;
+              if (liveRect && liveRect.width > 0 && liveRect.height > 0) {
+                drawBackground(liveRect.width, liveRect.height);
+              }
+              engineRef.current?.redrawCommitted(currentPage.objects, null, null, true);
+            }
+          };
+
+          morphRafRef.current = requestAnimationFrame(step);
+        });
+        return;
+      }
+
+      // Case 2: GPU-composited Slide / Push / Fade / Wipe / Zoom / Split / 3D Flip transitions
+      const spec = getTransitionKeyframes(transType);
+      if (!underlay || !surfaceEl || !spec || typeof surfaceEl.animate !== 'function') {
+        if (rect && rect.width > 0 && rect.height > 0) {
+          drawBackground(rect.width, rect.height);
+        }
+        engineRef.current?.redrawCommitted(currentPage.objects, null, null, true);
+        if (underlay) underlay.style.display = 'none';
+        return;
+      }
+
+      // Paint incoming slide onto live canvas once cleanly (skip duplicate effect redraw) and pre-stage initial keyframe
+      // so Chromium uploads the 2D canvas texture BEFORE the WAAPI animation clock begins (eliminates frame 1-3 stutter!)
+      skipNextCommittedRedrawRef.current = true;
+      skipNextBackgroundRedrawRef.current = true;
+      const liveRect = containerRef.current?.getBoundingClientRect() || rect;
+      if (liveRect && liveRect.width > 0 && liveRect.height > 0) {
+        drawBackground(liveRect.width, liveRect.height);
+      }
+      engineRef.current?.redrawCommitted(currentPage.objects, null, null, true);
+
+      const initKf = spec.inKeyframes[0] as Record<string, string | number>;
+      if (initKf.opacity !== undefined) surfaceEl.style.opacity = String(initKf.opacity);
+      if (initKf.transform !== undefined) surfaceEl.style.transform = String(initKf.transform);
+      if (initKf.clipPath !== undefined) surfaceEl.style.clipPath = String(initKf.clipPath);
+
+      transitionStartRafRef.current = requestAnimationFrame(() => {
+        transitionStartRafRef.current = null;
+        if (transitionRunIdRef.current !== runId) return;
+
+        surfaceEl.style.opacity = '';
+        surfaceEl.style.transform = '';
+        surfaceEl.style.clipPath = '';
+
+        const anims: Animation[] = [];
+        const inAnim = surfaceEl.animate(spec.inKeyframes, {
+          duration: dur,
+          easing: spec.easing,
+          fill: 'both',
+        });
+        anims.push(inAnim);
+
+        if (spec.outKeyframes && typeof underlay.animate === 'function') {
+          const outAnim = underlay.animate(spec.outKeyframes, {
+            duration: dur,
+            easing: spec.easing,
+            fill: 'both',
+          });
+          anims.push(outAnim);
+        }
+
+        activeAnimationsRef.current = anims;
+        inAnim.onfinish = () => {
+          if (activeAnimationsRef.current === anims) {
+            stopActiveTransition();
+          }
+        };
+      });
+    };
+
+    // Snapshot outgoing slide onto underlay synchronously BEFORE any canvas clear or async asset decode
+    if (underlay && bgCanvas && comCanvas && bgCanvas.width > 0 && bgCanvas.height > 0 && (transType !== 'none' || !allReady)) {
+      underlay.width = bgCanvas.width;
+      underlay.height = bgCanvas.height;
+      const uctx = underlay.getContext('2d');
+      if (uctx) {
+        uctx.clearRect(0, 0, underlay.width, underlay.height);
+        uctx.drawImage(bgCanvas, 0, 0);
+        uctx.drawImage(comCanvas, 0, 0);
+      }
+      underlay.style.display = 'block';
+      underlay.style.opacity = '1';
+    }
+
+    if (allReady) {
+      startVisualOrMorphTransition();
+    } else {
+      // Keep outgoing slide visible on underlay for <= 150ms until incoming HTML/Markdown/Image cards finish decoding
+      isTransitionPreparingRef.current = true;
+      if (surfaceEl) {
+        surfaceEl.style.visibility = 'hidden';
+      }
+      void waitReady(150).then(() => {
+        if (transitionRunIdRef.current === runId) {
+          startVisualOrMorphTransition();
+        }
+      });
+    }
+  }, [currentPageIndex, currentPage, reducedMotion, drawBackground, stopActiveTransition]);
+
   // When switching pages, clear selection and active canvas
   useEffect(() => {
     setSelectedObject(null);
@@ -1494,12 +1817,22 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
 
   // Redraw committed canvas when page, objects, or selection changes
   useEffect(() => {
+    if (isMorphAnimatingRef.current || isTransitionPreparingRef.current) return;
+    if (skipNextCommittedRedrawRef.current) {
+      skipNextCommittedRedrawRef.current = false;
+      return;
+    }
     if (!currentPage || !engineRef.current) return;
     engineRef.current.redrawCommitted(currentPage.objects, selectedObject?.id, selectedObject);
   }, [currentPageIndex, currentPage?.objects, selectedObject]);
 
   // Redraw background ONLY when background settings, page, or view changes (NOT on stroke additions!)
   useEffect(() => {
+    if (isMorphAnimatingRef.current || isTransitionPreparingRef.current) return;
+    if (skipNextBackgroundRedrawRef.current) {
+      skipNextBackgroundRedrawRef.current = false;
+      return;
+    }
     const container = containerRef.current;
     if (container) {
       const { width, height } = container.getBoundingClientRect();
@@ -1639,6 +1972,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         const initialCopies: CanvasObject[] = grp.objects.map((child) => {
           const c = JSON.parse(JSON.stringify(child)) as CanvasObject;
           c.id = uuidv4();
+          delete c.animations;
           return c;
         });
         let currentCopies = initialCopies;
@@ -1747,6 +2081,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
 
       const copy = JSON.parse(JSON.stringify(selectedObject)) as CanvasObject;
       copy.id = uuidv4();
+      delete copy.animations;
       let currentCopy = copy;
 
       // Add to document
@@ -2775,7 +3110,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       const containerW = containerRef.current?.clientWidth || window.innerWidth;
       const containerH = containerRef.current?.clientHeight || window.innerHeight;
       const pillW = 48;
-      const pillH = 340;
+      const pillH = 384;
 
       if (selectedScreenBBox.left + selectedScreenBBox.width + 60 <= containerW) {
         pillLeft = selectedScreenBBox.left + selectedScreenBBox.width + 18;
@@ -2833,6 +3168,372 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       (o as ShapeObject).params?.interactionMode === 'annotate'
   ) as ShapeObject | undefined;
 
+  const renderAnimatePopoverContent = (targetObj: CanvasObject, isLockedTarget: boolean): React.ReactNode => {
+    const existingSteps = [...(targetObj.animations || [])].sort((a, b) => a.order - b.order);
+    const nextOrder = getNextAnimationOrder(currentPage);
+    const editableStep = existingSteps[existingSteps.length - 1];
+
+    const applyEffect = (
+      category: 'entry' | 'motion' | 'exit',
+      effect: ElementAnimationEffect,
+      label: string,
+      durationMs: number,
+      easing: ElementAnimationStep['easing'],
+      extra?: { pathPoints?: Point[]; smoothCurve?: boolean }
+    ) => {
+      const shouldAppend = animateAddMode || existingSteps.length === 0;
+      if (shouldAppend) {
+        const newStep: ElementAnimationStep = {
+          id: uuidv4(),
+          order: nextOrder,
+          category,
+          effect,
+          durationMs,
+          easing,
+          trigger: 'onClick',
+          ...(extra?.pathPoints ? { pathPoints: extra.pathPoints } : {}),
+          ...(extra?.smoothCurve !== undefined ? { smoothCurve: extra.smoothCurve } : {}),
+        };
+        setObjectAnimations(targetObj.id, [...existingSteps, newStep]);
+        setToastMessage(
+          `Added "${label}" as Step ${nextOrder}${isLockedTarget ? ' (runs while locked)' : ''}`
+        );
+      } else {
+        const sameCatIdx = existingSteps.findIndex((s) => s.category === category);
+        const targetIdx = sameCatIdx >= 0 ? sameCatIdx : existingSteps.length - 1;
+        const updated = existingSteps.map((s, i) =>
+          i === targetIdx
+            ? {
+                ...s,
+                category,
+                effect,
+                durationMs,
+                easing,
+                ...(extra?.pathPoints ? { pathPoints: extra.pathPoints } : { pathPoints: undefined }),
+                ...(extra?.smoothCurve !== undefined ? { smoothCurve: extra.smoothCurve } : { smoothCurve: undefined }),
+              }
+            : s
+        );
+        setObjectAnimations(targetObj.id, updated);
+        setToastMessage(`Updated Step ${updated[targetIdx].order} to "${label}"`);
+      }
+      setAnimateAddMode(false);
+      setAnimateSubmenu('categories');
+    };
+
+    const startCustomPathDraw = () => {
+      if (!engineRef.current) return;
+      const shouldAppend = animateAddMode || existingSteps.length === 0;
+      const relevantSteps = shouldAppend
+        ? existingSteps
+        : existingSteps.slice(0, Math.max(0, existingSteps.findIndex((s) => s.category === 'motion')));
+      let baseDx = 0;
+      let baseDy = 0;
+      for (const st of relevantSteps) {
+        if (st.category === 'motion') {
+          const pts = st.pathPoints && st.pathPoints.length >= 2
+            ? st.pathPoints
+            : getDefaultMotionPathPoints(st.effect as MotionPathEffect);
+          const endPt = pts[pts.length - 1] || { x: 0, y: 0 };
+          baseDx += endPt.x;
+          baseDy += endPt.y;
+        }
+      }
+
+      setActiveFlyout('none');
+      setLockedAnimateOpen(false);
+      setDrawingMotionPathObjId(targetObj.id);
+      setToastMessage('Draw motion path on the board from the element to its destination');
+
+      engineRef.current.startMotionPathDrawing(targetObj, { x: baseDx, y: baseDy }, (relPoints) => {
+        setDrawingMotionPathObjId(null);
+        applyEffect('motion', 'move-custom-path', 'Custom Motion Path', 900, 'ease-in-out', {
+          pathPoints: relPoints,
+          smoothCurve: true,
+        });
+      });
+    };
+
+    return (
+      <>
+        <div className="animate-popover-header">
+          <div className="animate-header-left">
+            {animateSubmenu !== 'categories' && (
+              <button
+                type="button"
+                className="animate-back-btn"
+                onClick={() => setAnimateSubmenu('categories')}
+                title="Back to animation categories"
+                aria-label="Back"
+              >
+                ‹
+              </button>
+            )}
+            <span>
+              {animateSubmenu === 'categories'
+                ? isLockedTarget
+                  ? 'Locked Container Animation'
+                  : 'Animate Element'
+                : animateSubmenu === 'entry'
+                ? 'Entrance Animation'
+                : animateSubmenu === 'exit'
+                ? 'Exit Animation'
+                : 'Motion Path'}
+            </span>
+          </div>
+          {animateAddMode ? (
+            <span className="animate-step-chip">+ Step {nextOrder}</span>
+          ) : existingSteps.length > 0 ? (
+            <span className="animate-step-chip">
+              {existingSteps.length === 1
+                ? `Step ${existingSteps[0].order}`
+                : `${existingSteps.length} steps`}
+            </span>
+          ) : (
+            <span className="animate-step-chip muted">None</span>
+          )}
+        </div>
+
+        {animateSubmenu === 'categories' && (
+          <>
+            {existingSteps.length > 0 && (
+              <div className="animate-applied-steps">
+                {existingSteps.map((st) => {
+                  const info = getAnimationCatalogItem(st.effect);
+                  const catName =
+                    st.category === 'exit' ? 'Exit' : st.category === 'motion' ? 'Motion' : 'Entry';
+                  return (
+                    <div key={st.id} className="animate-applied-step-row">
+                      <span className="animate-applied-num">{st.order}</span>
+                      <span className="animate-applied-name">{info?.shortLabel || st.effect}</span>
+                      <span className={`animate-applied-cat ${st.category}`}>{catName}</span>
+                      <button
+                        type="button"
+                        className="animate-applied-del"
+                        onClick={() => removePageAnimationStep(targetObj.id, st.id)}
+                        title="Remove this step"
+                        aria-label="Remove step"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  className={`animate-add-step-btn ${animateAddMode ? 'active' : ''}`}
+                  onClick={() => setAnimateAddMode((m) => !m)}
+                  title="Add another animation step to this same element"
+                >
+                  <span>＋</span>
+                  <span>
+                    {animateAddMode ? `Adding Step ${nextOrder} — choose a category` : 'Add Animation'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            <div className="animate-category-list">
+              <button type="button" className="animate-category-item" onClick={() => setAnimateSubmenu('entry')}>
+                <span className="animate-cat-icon entry">↦</span>
+                <div className="animate-cat-text">
+                  <div className="animate-cat-title">Entrance Animation</div>
+                  <div className="animate-cat-desc">Appear, Fade, Float, Wipe, Typing, Fly, Zoom…</div>
+                </div>
+                <span className="animate-cat-chevron">›</span>
+              </button>
+
+              <button type="button" className="animate-category-item" onClick={() => setAnimateSubmenu('motion')}>
+                <span className="animate-cat-icon motion">〰</span>
+                <div className="animate-cat-text">
+                  <div className="animate-cat-title">Motion Path</div>
+                  <div className="animate-cat-desc">Line, Arc, Wave, Loop &amp; Draw Custom Path</div>
+                </div>
+                <span className="animate-cat-chevron">›</span>
+              </button>
+
+              <button type="button" className="animate-category-item" onClick={() => setAnimateSubmenu('exit')}>
+                <span className="animate-cat-icon exit">⇤</span>
+                <div className="animate-cat-text">
+                  <div className="animate-cat-title">Exit Animation</div>
+                  <div className="animate-cat-desc">Disappear, Fade Out, Float, Fly Out, Zoom Out</div>
+                </div>
+                <span className="animate-cat-chevron">›</span>
+              </button>
+            </div>
+          </>
+        )}
+
+        {animateSubmenu === 'entry' && (
+          <div className="animate-effects-grid">
+            {ENTRY_ANIMATIONS_CATALOG.map((item) => {
+              const isActive = !animateAddMode && existingSteps.some((s) => s.effect === item.effect);
+              return (
+                <button
+                  key={item.effect}
+                  type="button"
+                  className={`animate-effect-tile ${isActive ? 'active' : ''}`}
+                  title={item.description}
+                  onClick={() =>
+                    applyEffect(
+                      'entry',
+                      item.effect as EntryAnimationEffect,
+                      item.label,
+                      item.defaultDurationMs,
+                      item.defaultEasing
+                    )
+                  }
+                >
+                  <span className="animate-effect-icon">{item.icon}</span>
+                  <span className="animate-effect-label">{item.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {animateSubmenu === 'motion' && (
+          <div className="animate-effects-grid">
+            {MOTION_ANIMATIONS_CATALOG.map((item) => {
+              const isActive = !animateAddMode && existingSteps.some((s) => s.effect === item.effect);
+              const isCustomDraw = item.effect === 'move-custom-path';
+              return (
+                <button
+                  key={item.effect}
+                  type="button"
+                  className={`animate-effect-tile motion ${isActive ? 'active' : ''} ${isCustomDraw ? 'custom-draw' : ''}`}
+                  title={item.description}
+                  onClick={() => {
+                    if (isCustomDraw) {
+                      startCustomPathDraw();
+                      return;
+                    }
+                    const pts = getDefaultMotionPathPoints(item.effect as MotionPathEffect);
+                    applyEffect(
+                      'motion',
+                      item.effect as MotionPathEffect,
+                      item.label,
+                      item.defaultDurationMs,
+                      item.defaultEasing,
+                      { pathPoints: pts, smoothCurve: Boolean(item.smoothCurve) }
+                    );
+                  }}
+                >
+                  <span className="animate-effect-icon">{item.icon}</span>
+                  <span className="animate-effect-label">{item.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {animateSubmenu === 'exit' && (
+          <div className="animate-effects-grid">
+            {EXIT_ANIMATIONS_CATALOG.map((item) => {
+              const isActive = !animateAddMode && existingSteps.some((s) => s.effect === item.effect);
+              return (
+                <button
+                  key={item.effect}
+                  type="button"
+                  className={`animate-effect-tile exit ${isActive ? 'active' : ''}`}
+                  title={item.description}
+                  onClick={() =>
+                    applyEffect(
+                      'exit',
+                      item.effect as ExitAnimationEffect,
+                      item.label,
+                      item.defaultDurationMs,
+                      item.defaultEasing
+                    )
+                  }
+                >
+                  <span className="animate-effect-icon">{item.icon}</span>
+                  <span className="animate-effect-label">{item.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {editableStep && (
+          <div className="animate-speed-control">
+            <div className="animate-speed-header">
+              <span>Step {editableStep.order} Speed</span>
+              <strong>{((editableStep.durationMs || 480) / 1000).toFixed(2)}s</strong>
+            </div>
+            <div className="animate-speed-row">
+              <span className="animate-speed-tag">Fast</span>
+              <input
+                type="range"
+                min={150}
+                max={2500}
+                step={50}
+                value={Math.max(150, Math.min(2500, editableStep.durationMs || 480))}
+                onChange={(e) =>
+                  updateAnimationStepDuration(targetObj.id, editableStep.id, Number(e.target.value))
+                }
+                className="animate-speed-slider"
+                aria-label="Animation duration speed"
+              />
+              <span className="animate-speed-tag">Slow</span>
+            </div>
+          </div>
+        )}
+
+        <div className="animate-popover-footer">
+          {existingSteps.length > 0 && (
+            <div className="animate-footer-row">
+              <button
+                type="button"
+                className="animate-footer-btn primary"
+                onClick={() => {
+                  const last = existingSteps[existingSteps.length - 1];
+                  previewAnimationStep(targetObj.id, last.id, last.order);
+                }}
+                title="Preview this element's animation"
+              >
+                ▶ Preview
+              </button>
+              <button
+                type="button"
+                className="animate-footer-btn danger"
+                onClick={() => {
+                  setObjectAnimations(targetObj.id, []);
+                  setToastMessage('Removed all animations from element');
+                }}
+              >
+                ✕ Remove
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="animate-footer-btn"
+            onClick={() => void saveCleanLessonCopy()}
+            title="Save a clean backup .sbl copy with all animations removed"
+          >
+            🛡️ Save Clean Copy (No Effects)
+          </button>
+
+          {!isLockedTarget && hasPageAnimations(currentPage) && (
+            <button
+              type="button"
+              className="animate-footer-btn danger"
+              onClick={() => {
+                clearCurrentPageAnimations();
+                setActiveFlyout('none');
+              }}
+            >
+              ↺ Reset Slide Animations
+            </button>
+          )}
+        </div>
+      </>
+    );
+  };
+
   return (
     <div
       className="whiteboard-canvas-wrapper"
@@ -2842,21 +3543,42 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         backgroundColor: currentPage?.background?.color || '#1b4332',
       }}
     >
+      {drawingMotionPathObjId && (
+        <div
+          className="motion-path-drawing-hud"
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span>✏️ Draw custom motion path on the board — release to save</span>
+          <button
+            type="button"
+            className="motion-path-cancel-btn"
+            onClick={() => {
+              engineRef.current?.cancelMotionPathDrawing();
+              setDrawingMotionPathObjId(null);
+            }}
+          >
+            Cancel (Esc)
+          </button>
+        </div>
+      )}
       {/* Underlying snapshot of outgoing slide during transition to prevent black screen flashing */}
       <canvas
         ref={transitionUnderlayCanvasRef}
         className="canvas-layer transition-underlay-canvas whiteboard-canvas"
         aria-hidden="true"
         style={{
-          display: isTransitioning ? 'block' : 'none',
+          display: 'none',
           zIndex: 0,
           pointerEvents: 'none',
+          willChange: 'transform, opacity',
         }}
       />
 
       {/* Surface container for incoming slide and active drawing layers */}
       <div
-        className={`canvas-surface-container whiteboard-canvas-wrapper whiteboard-canvas ${activeTransitionClass}`}
+        ref={surfaceContainerRef}
+        className="canvas-surface-container whiteboard-canvas-wrapper whiteboard-canvas"
         style={{
           position: 'absolute',
           top: 0,
@@ -2864,6 +3586,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
           width: '100%',
           height: '100%',
           zIndex: 1,
+          willChange: 'transform, opacity, clip-path',
         }}
       >
         <canvas ref={bgCanvasRef} className="canvas-layer bg-canvas whiteboard-canvas" aria-hidden="true" style={{ cursor: 'default' }} />
@@ -2883,13 +3606,32 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
             if (obj.visible === false) return null;
             const layer = (currentPage?.layers || []).find((l) => l.id === obj.layerId);
             if (layer && !layer.visible) return null;
+            const anim = runtimeAnimationTransforms.get(obj.id);
+            const isAnimHidden = Boolean(anim && (!anim.visible || anim.opacity <= 0.005));
+            const animDx = anim ? anim.dx * toolState.zoom : 0;
+            const animDy = anim ? anim.dy * toolState.zoom : 0;
+            const animScale = anim ? anim.scale : 1;
+            const animRot = anim ? anim.rotationDeg : 0;
+            const animOpacity = anim ? anim.opacity : 1;
+            const clipTopPct = 0;
+            const clipLeftPct = (anim?.clipLeft ?? 0) * 100;
+            const clipRightPct = (anim?.clipRight ?? (anim?.typewriterProgress !== undefined ? 1 - anim.typewriterProgress : 0)) * 100;
+            const clipBottomPct = (anim?.clipBottom ?? 0) * 100;
+            const animClipPath =
+              clipLeftPct > 0.05 || clipRightPct > 0.05 || clipBottomPct > 0.05
+                ? `inset(${clipTopPct}% ${clipRightPct.toFixed(2)}% ${clipBottomPct.toFixed(2)}% ${clipLeftPct.toFixed(2)}%)`
+                : undefined;
 
             if (obj.type === 'image' && isAnimatedGifObject(obj as ImageObject)) {
               const imgObj = obj as ImageObject;
-              const left = (imgObj.x + toolState.panX) * toolState.zoom;
-              const top = (imgObj.y + toolState.panY) * toolState.zoom;
+              const left = (imgObj.x + toolState.panX) * toolState.zoom + animDx;
+              const top = (imgObj.y + toolState.panY) * toolState.zoom + animDy;
               const width = imgObj.width * toolState.zoom;
               const height = imgObj.height * toolState.zoom;
+              const totalRot = (imgObj.rotation || 0) + animRot;
+              const transformParts: string[] = [];
+              if (totalRot) transformParts.push(`rotate(${totalRot}deg)`);
+              if (animScale !== 1) transformParts.push(`scale(${animScale})`);
               return (
                 <img
                   key={imgObj.id}
@@ -2902,9 +3644,11 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
                     top,
                     width,
                     height,
-                    transform: imgObj.rotation ? `rotate(${imgObj.rotation}deg)` : undefined,
+                    transform: transformParts.length > 0 ? transformParts.join(' ') : undefined,
                     transformOrigin: 'center center',
-                    opacity: imgObj.opacity ?? 1,
+                    clipPath: animClipPath,
+                    opacity: isAnimHidden ? 0 : (imgObj.opacity ?? 1) * animOpacity,
+                    visibility: isAnimHidden ? 'hidden' : 'visible',
                     objectFit: 'fill',
                     pointerEvents: 'none',
                     userSelect: 'none',
@@ -2915,11 +3659,15 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
 
             if (obj.type === 'video') {
               const vidObj = obj as VideoObject;
-              const left = (vidObj.x + toolState.panX) * toolState.zoom;
-              const top = (vidObj.y + toolState.panY) * toolState.zoom;
+              const left = (vidObj.x + toolState.panX) * toolState.zoom + animDx;
+              const top = (vidObj.y + toolState.panY) * toolState.zoom + animDy;
               const width = vidObj.width * toolState.zoom;
               const height = vidObj.height * toolState.zoom;
               const isMuted = videoMuteStates[vidObj.id] ?? vidObj.muted ?? false;
+              const totalRot = (vidObj.rotation || 0) + animRot;
+              const transformParts: string[] = [];
+              if (totalRot) transformParts.push(`rotate(${totalRot}deg)`);
+              if (animScale !== 1) transformParts.push(`scale(${animScale})`);
               return (
                 <video
                   key={vidObj.id}
@@ -2955,9 +3703,11 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
                     top,
                     width,
                     height,
-                    transform: vidObj.rotation ? `rotate(${vidObj.rotation}deg)` : undefined,
+                    transform: transformParts.length > 0 ? transformParts.join(' ') : undefined,
                     transformOrigin: 'center center',
-                    opacity: vidObj.opacity ?? 1,
+                    clipPath: animClipPath,
+                    opacity: isAnimHidden ? 0 : (vidObj.opacity ?? 1) * animOpacity,
+                    visibility: isAnimHidden ? 'hidden' : 'visible',
                     objectFit: 'contain',
                     backgroundColor: '#000000',
                     borderRadius: 6,
@@ -3148,19 +3898,55 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
         );
       })()}
 
-      {/* Element-Corner Unlock Button when a locked element is double-clicked with Selection tool */}
+      {/* Element-Corner Unlock & Locked-Container Animate Controls when double-clicked */}
       {toolState.activeTool === 'select' && isSelectedObjectLocked && selectedObject && doubleClickedLockedId === selectedObject.id && selectedScreenBBox && (
         <div
           className="element-lock-indicator-badge"
           style={{
             position: 'absolute',
-            left: Math.max(8, Math.min(window.innerWidth - 96, selectedScreenBBox.left + selectedScreenBBox.width - 84)),
+            left: Math.max(8, Math.min(window.innerWidth - 190, selectedScreenBBox.left + selectedScreenBBox.width - 178)),
             top: Math.max(8, selectedScreenBBox.top - 14),
             zIndex: 130,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
           }}
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
+          <button
+            type="button"
+            className="canvas-unlock-btn"
+            onClick={() => {
+              setAnimateSubmenu('categories');
+              setAnimateAddMode(false);
+              setLockedAnimateOpen((o) => !o);
+            }}
+            title="Assign or preview animations on this locked container"
+            style={{
+              padding: '5px 10px',
+              borderRadius: '8px',
+              background: 'rgba(15, 23, 42, 0.85)',
+              backdropFilter: 'blur(8px)',
+              border: '1px solid rgba(56, 189, 248, 0.6)',
+              color: '#38bdf8',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              fontSize: '12px',
+              fontWeight: 600,
+              boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 18c2.5-6 6-10 11.5-11.5" strokeDasharray="2.5 2.5" />
+              <circle cx="5" cy="18" r="2" fill="currentColor" fillOpacity="0.4" />
+              <circle cx="10.5" cy="11.5" r="2" fill="currentColor" fillOpacity="0.6" />
+              <path d="M17.5 4.5l3 3-3 3-3-3 3-3z" fill="currentColor" />
+            </svg>
+            <span>Animate{selectedObject.animations?.length ? ` (${selectedObject.animations.map((a) => a.order).join(',')})` : ''}</span>
+          </button>
           <button
             className="canvas-unlock-btn"
             onClick={handleUnlockSelectedObject}
@@ -3184,6 +3970,21 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
             <span className="lock-icon">🔒</span>
             <span>Unlock</span>
           </button>
+
+          {lockedAnimateOpen && (
+            <div
+              className="sel-flyout-menu element-animate-popover"
+              style={{
+                position: 'absolute',
+                top: 38,
+                right: 0,
+                width: 304,
+                zIndex: 160,
+              }}
+            >
+              {renderAnimatePopoverContent(selectedObject, true)}
+            </div>
+          )}
         </div>
       )}
 
@@ -3354,8 +4155,8 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
             onClick={(e) => {
               e.stopPropagation();
               const t = selectedObject as TextObject;
-              const content = t.content?.trim();
-              if (content) {
+              const content = t.content?.trim() || '';
+              if (isWebDemoMode() || content) {
                 props?.onAskAI?.(content);
                 window.dispatchEvent(new CustomEvent('smartboard:ask-ai', { detail: { query: content } }));
               }
@@ -6275,7 +7076,31 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
 
           <div className="sel-pill-divider" />
 
-          {/* 7. ☰ More Options (Reference Image 3) */}
+          {/* 7. Modern Motion / Keyframe Animate Button */}
+          <button
+            className={`sel-pill-btn ${activeFlyout === 'animate' ? 'active' : ''}`}
+            onClick={() => {
+              setAnimateSubmenu('categories');
+              setAnimateAddMode(false);
+              setActiveFlyout((f) => (f === 'animate' ? 'none' : 'animate'));
+            }}
+            title="Animate element (Entrance, Motion Path, Exit)"
+            aria-label="Animate Element"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 18c2.5-6 6-10 11.5-11.5" strokeDasharray="2.5 2.5" />
+              <circle cx="5" cy="18" r="2" fill="currentColor" fillOpacity="0.35" />
+              <circle cx="10.5" cy="11.5" r="2.1" fill="currentColor" fillOpacity="0.55" />
+              <path d="M17.5 4.5l3 3-3 3-3-3 3-3z" fill="currentColor" />
+            </svg>
+            {selectedObject.animations && selectedObject.animations.length > 0 && (
+              <span className="sel-pill-anim-badge">{selectedObject.animations.length}</span>
+            )}
+          </button>
+
+          <div className="sel-pill-divider" />
+
+          {/* 8. ☰ More Options (Reference Image 3) */}
           <button
             className={`sel-pill-btn ${activeFlyout === 'more' || activeFlyout === 'thickness' ? 'active' : ''}`}
             onClick={() => setActiveFlyout((f) => (f === 'more' ? 'none' : 'more'))}
@@ -6608,6 +7433,16 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
                   />
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* ─── Cascading Element Animations Popover ─────────────────────── */}
+          {activeFlyout === 'animate' && (
+            <div
+              className="sel-flyout-menu element-animate-popover"
+              style={getFlyoutStyle(304, 420, 190)}
+            >
+              {renderAnimatePopoverContent(selectedObject, false)}
             </div>
           )}
         </div>

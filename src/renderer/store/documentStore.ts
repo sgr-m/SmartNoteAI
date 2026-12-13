@@ -7,7 +7,7 @@
  * Autosave is triggered here but executed in the background without blocking drawing.
  */
 
-import { LessonDocument, LessonMeta, Page, CanvasObject, StrokeObject, PageBackground, Layer, PageTransition } from '../../shared/types';
+import { LessonDocument, LessonMeta, Page, CanvasObject, StrokeObject, PageBackground, Layer, PageTransition, ElementAnimationStep } from '../../shared/types';
 import { v4 as uuidv4 } from 'uuid';
 
 export type DocumentAction =
@@ -26,6 +26,7 @@ export type DocumentAction =
   | { type: 'SET_PAGE_BACKGROUND'; pageIndex: number; background: PageBackground }
   | { type: 'SET_PAGE_DIMENSIONS'; pageIndex: number; width: number; height: number }
   | { type: 'SET_PAGE_TRANSITION'; pageIndex: number; transition: PageTransition }
+  | { type: 'SET_ALL_PAGES_TRANSITION'; transition: PageTransition }
   | { type: 'SET_LAYER_VISIBILITY'; pageIndex: number; layerId: string; visible: boolean }
   | { type: 'SET_LAYER_LOCKED'; pageIndex: number; layerId: string; locked: boolean }
   | { type: 'SET_LAYER_OPACITY'; pageIndex: number; layerId: string; opacity: number }
@@ -39,6 +40,8 @@ export type DocumentAction =
   | { type: 'DUPLICATE_PAGE'; pageIndex: number }
   | { type: 'UPDATE_OBJECT'; pageIndex: number; object: CanvasObject }
   | { type: 'UPDATE_OBJECTS'; pageIndex: number; objects: CanvasObject[] }
+  | { type: 'SET_OBJECT_ANIMATIONS'; pageIndex: number; objectId: string; animations: ElementAnimationStep[] }
+  | { type: 'CLEAR_PAGE_ANIMATIONS'; pageIndex: number }
   | { type: 'MOVE_OBJECT_LAYER'; pageIndex: number; objectId: string; direction: 'top' | 'bottom' | 'forward' | 'backward' }
   | { type: 'REORDER_OBJECTS'; pageIndex: number; objects: CanvasObject[] }
   | { type: 'SET_DIRTY' }
@@ -236,6 +239,14 @@ export function documentReducer(state: DocumentState, action: DocumentAction): D
       return { ...state, lesson: { ...state.lesson, pages }, isDirty: true };
     }
 
+    case 'SET_ALL_PAGES_TRANSITION': {
+      const pages = state.lesson.pages.map((p) => ({
+        ...p,
+        transition: { ...action.transition },
+      }));
+      return { ...state, lesson: { ...state.lesson, pages }, isDirty: true };
+    }
+
     case 'SET_LAYER_VISIBILITY': {
       const pages = state.lesson.pages.map((p, i) => {
         if (i !== action.pageIndex) return p;
@@ -341,7 +352,11 @@ export function documentReducer(state: DocumentState, action: DocumentAction): D
         ...src,
         id: uuidv4(),
         title: `${src.title} (Copy)`,
-        objects: src.objects.map(o => ({ ...o, id: uuidv4() })),
+        objects: src.objects.map((o) => ({
+          ...o,
+          id: uuidv4(),
+          morphKey: o.morphKey || o.id,
+        })),
       };
       const pages = [...state.lesson.pages];
       pages.splice(action.pageIndex + 1, 0, copy);
@@ -366,6 +381,42 @@ export function documentReducer(state: DocumentState, action: DocumentAction): D
       const pages = state.lesson.pages.map((p, i) => {
         if (i !== action.pageIndex) return p;
         return { ...p, objects: p.objects.map((o) => objMap.get(o.id) || o) };
+      });
+      return { ...state, lesson: { ...state.lesson, pages }, isDirty: true };
+    }
+
+    case 'SET_OBJECT_ANIMATIONS': {
+      const pages = state.lesson.pages.map((p, i) => {
+        if (i !== action.pageIndex) return p;
+        return {
+          ...p,
+          objects: p.objects.map((o) => {
+            if (o.id !== action.objectId) return o;
+            const nextAnims = action.animations.length > 0 ? action.animations : undefined;
+            if (!nextAnims) {
+              const copy = { ...o };
+              delete copy.animations;
+              return copy;
+            }
+            return { ...o, animations: nextAnims };
+          }),
+        };
+      });
+      return { ...state, lesson: { ...state.lesson, pages }, isDirty: true };
+    }
+
+    case 'CLEAR_PAGE_ANIMATIONS': {
+      const pages = state.lesson.pages.map((p, i) => {
+        if (i !== action.pageIndex) return p;
+        return {
+          ...p,
+          objects: p.objects.map((o) => {
+            if (!o.animations) return o;
+            const copy = { ...o };
+            delete copy.animations;
+            return copy;
+          }),
+        };
       });
       return { ...state, lesson: { ...state.lesson, pages }, isDirty: true };
     }

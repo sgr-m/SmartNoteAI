@@ -10,8 +10,9 @@ import { ShapeFlyout } from './ShapeFlyout';
 import { EraserFlyout } from './EraserFlyout';
 import { MenuFlyout } from './MenuFlyout';
 import { isTypingOrInputFocused } from '../utils/keyboardUtils';
+import { getAnimationCatalogItem, getPageAnimationSteps } from '../utils/elementAnimationEngine';
 import type { PresentationTool } from './PresentationFloatingToolbar';
-import { PenType } from '../../shared/types';
+import { CanvasObject, PenType, TextObject } from '../../shared/types';
 import { ShapeStyle } from '../engine/DrawingEngine';
 import './Toolbar.css';
 
@@ -288,7 +289,43 @@ export function Toolbar({
     activeToolbarFlyout,
     setActiveToolbarFlyout,
     closeAllPopups,
+    slideAnimationStep,
+    totalSlideAnimationSteps,
+    stepAnimationForward,
+    stepAnimationBackward,
+    resetSlideAnimationStep,
+    isAnimSequencePaneOpen,
+    setIsAnimSequencePaneOpen,
+    focusedAnimationTarget,
+    previewAnimationStep,
+    updateAnimationStepDuration,
+    reorderPageAnimationSteps,
+    removePageAnimationStep,
+    clearCurrentPageAnimations,
+    saveCleanLessonCopy,
+    setSelectedObject,
   } = useAppContext();
+
+  const [draggedAnimStepKey, setDraggedAnimStepKey] = useState<string | null>(null);
+  const [dragOverAnimStepKey, setDragOverAnimStepKey] = useState<string | null>(null);
+  const animStepperRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isPresentationMode || totalSlideAnimationSteps <= 0) {
+      setIsAnimSequencePaneOpen(false);
+    }
+  }, [isPresentationMode, totalSlideAnimationSteps, setIsAnimSequencePaneOpen]);
+
+  useEffect(() => {
+    if (!isAnimSequencePaneOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (animStepperRef.current && !animStepperRef.current.contains(e.target as Node)) {
+        setIsAnimSequencePaneOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [isAnimSequencePaneOpen, setIsAnimSequencePaneOpen]);
 
   const [isDockSwapped, setIsDockSwapped] = useState<boolean>(() => {
     try {
@@ -793,6 +830,333 @@ export function Toolbar({
           </svg>
         </span>
       </button>
+
+      {/* Translucent Element Animation Stepper Capsule (< 0/N >) */}
+      {totalSlideAnimationSteps > 0 && (
+        <div
+          ref={animStepperRef}
+          className="dock-anim-stepper-capsule"
+          role="group"
+          aria-label="Element Animation Playback Controls"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {isAnimSequencePaneOpen && !isPresentationMode && (() => {
+            const currentPage = docState.lesson?.pages?.[currentPageIndex];
+            const orderedSteps = getPageAnimationSteps(currentPage);
+            const objById = new Map<string, CanvasObject>((currentPage?.objects || []).map((o) => [o.id, o]));
+            const activeTargetStep =
+              (focusedAnimationTarget &&
+                orderedSteps.find(
+                  (s) =>
+                    s.objectId === focusedAnimationTarget.objectId &&
+                    s.stepId === focusedAnimationTarget.stepId
+                )) ||
+              orderedSteps.find((s) => s.order === slideAnimationStep) ||
+              orderedSteps[0];
+
+            const getObjLabel = (obj?: CanvasObject): string => {
+              if (!obj) return 'Element';
+              const lockTag = obj.locked ? ' 🔒' : '';
+              if (obj.type === 'text') {
+                const raw = ((obj as TextObject).content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                const short = raw.length > 22 ? `${raw.slice(0, 22)}…` : raw || 'Text';
+                return `${short}${lockTag}`;
+              }
+              if (obj.type === 'shape') return `${obj.shapeType}${lockTag}`;
+              if (obj.type === 'image') return `${obj.isGif ? 'GIF' : 'Image'}${lockTag}`;
+              if (obj.type === 'video') return `Video${lockTag}`;
+              if (obj.type === 'stroke') return `Drawing${lockTag}`;
+              if (obj.type === 'group') return `Group (${obj.objects.length})${lockTag}`;
+              return `Element${lockTag}`;
+            };
+
+            const moveStepToIndex = (sourceKey: string, targetIdx: number) => {
+              const list = orderedSteps.map((s) => ({
+                key: `${s.objectId}::${s.stepId}`,
+                objectId: s.objectId,
+                stepId: s.stepId,
+              }));
+              const fromIdx = list.findIndex((item) => item.key === sourceKey);
+              if (fromIdx === -1 || targetIdx < 0 || targetIdx >= list.length || fromIdx === targetIdx) return;
+              const [moved] = list.splice(fromIdx, 1);
+              list.splice(targetIdx, 0, moved);
+              reorderPageAnimationSteps(list.map(({ objectId, stepId }) => ({ objectId, stepId })));
+            };
+
+            return (
+              <div
+                className="anim-sequence-flyout"
+                role="dialog"
+                aria-label="Animation Sequence Order"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDraggedAnimStepKey(null);
+                  setDragOverAnimStepKey(null);
+                }}
+              >
+                <div className="anim-seq-header">
+                  <div className="anim-seq-title">
+                    <span>Animation Sequence</span>
+                    <span className="anim-seq-count">{orderedSteps.length}</span>
+                  </div>
+                  <div className="anim-seq-header-actions">
+                    <button
+                      type="button"
+                      className="anim-seq-mini-btn"
+                      onClick={() => resetSlideAnimationStep()}
+                      title="Reset playback preview to Step 0"
+                    >
+                      ↺ Step 0
+                    </button>
+                    <button
+                      type="button"
+                      className="anim-seq-close-btn"
+                      onClick={() => setIsAnimSequencePaneOpen(false)}
+                      title="Close Animation Pane"
+                      aria-label="Close"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+
+                <div className="anim-seq-hint">Click any step to preview with focus • Drag rows to reorder</div>
+
+                <div className="anim-seq-list">
+                  {orderedSteps.map((item, idx) => {
+                    const key = `${item.objectId}::${item.stepId}`;
+                    const meta = getAnimationCatalogItem(item.step.effect);
+                    const targetObj = objById.get(item.objectId);
+                    const isFocused =
+                      focusedAnimationTarget?.objectId === item.objectId &&
+                      focusedAnimationTarget?.stepId === item.stepId;
+                    const isActiveStep = isFocused || (!focusedAnimationTarget && slideAnimationStep === item.order);
+                    const catLabel =
+                      item.step.category === 'exit'
+                        ? 'Exit'
+                        : item.step.category === 'motion'
+                        ? 'Motion'
+                        : 'Entry';
+                    return (
+                      <div
+                        key={key}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggedAnimStepKey(key);
+                          e.dataTransfer.effectAllowed = 'move';
+                          try {
+                            e.dataTransfer.setData('application/x-smartboard-anim-step', key);
+                          } catch {}
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverAnimStepKey !== key) setDragOverAnimStepKey(key);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverAnimStepKey === key) setDragOverAnimStepKey(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const srcKey =
+                            draggedAnimStepKey || e.dataTransfer.getData('application/x-smartboard-anim-step');
+                          if (srcKey) {
+                            moveStepToIndex(srcKey, idx);
+                          }
+                          setDraggedAnimStepKey(null);
+                          setDragOverAnimStepKey(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedAnimStepKey(null);
+                          setDragOverAnimStepKey(null);
+                        }}
+                        onClick={() => {
+                          previewAnimationStep(item.objectId, item.stepId, item.order);
+                          if (targetObj && !targetObj.locked) {
+                            setSelectedObject(targetObj);
+                          }
+                        }}
+                        className={`anim-seq-row ${isActiveStep ? 'playing' : ''} ${draggedAnimStepKey === key ? 'dragging' : ''} ${dragOverAnimStepKey === key ? 'drag-over' : ''}`}
+                      >
+                        <span className="anim-seq-grip" title="Drag to reorder">⋮⋮</span>
+                        <span className="anim-seq-order-badge">{item.order}</span>
+                        <span className="anim-seq-effect-icon">{meta?.icon || '◆'}</span>
+                        <div className="anim-seq-info">
+                          <div className="anim-seq-effect-name">
+                            <span>{meta?.label || item.step.effect}</span>
+                            <span className={`anim-seq-cat-tag ${item.step.category}`}>
+                              {catLabel}
+                            </span>
+                          </div>
+                          <div className="anim-seq-obj-label">{getObjLabel(targetObj)}</div>
+                        </div>
+                        <div className="anim-seq-row-actions" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="anim-seq-move-btn"
+                            disabled={idx === 0}
+                            onClick={() => moveStepToIndex(key, idx - 1)}
+                            title="Move Earlier"
+                            aria-label="Move Earlier"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="anim-seq-move-btn"
+                            disabled={idx === orderedSteps.length - 1}
+                            onClick={() => moveStepToIndex(key, idx + 1)}
+                            title="Move Later"
+                            aria-label="Move Later"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            className="anim-seq-del-btn"
+                            onClick={() => removePageAnimationStep(item.objectId, item.stepId)}
+                            title="Remove this animation step"
+                            aria-label="Remove animation step"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {activeTargetStep && (
+                  <div className="anim-seq-speed-bar">
+                    <div className="anim-seq-speed-top">
+                      <span>
+                        Step {activeTargetStep.order} Speed: <strong>{((activeTargetStep.step.durationMs || 480) / 1000).toFixed(2)}s</strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="anim-seq-replay-btn"
+                        onClick={() =>
+                          previewAnimationStep(
+                            activeTargetStep.objectId,
+                            activeTargetStep.stepId,
+                            activeTargetStep.order
+                          )
+                        }
+                        title="Replay this step at current speed"
+                      >
+                        ▶ Replay
+                      </button>
+                    </div>
+                    <div className="anim-seq-speed-slider-row">
+                      <span className="anim-speed-end">Fast</span>
+                      <input
+                        type="range"
+                        min={150}
+                        max={2500}
+                        step={50}
+                        value={Math.max(150, Math.min(2500, activeTargetStep.step.durationMs || 480))}
+                        onChange={(e) =>
+                          updateAnimationStepDuration(
+                            activeTargetStep.objectId,
+                            activeTargetStep.stepId,
+                            Number(e.target.value)
+                          )
+                        }
+                        className="anim-seq-speed-slider"
+                        aria-label="Animation step duration in milliseconds"
+                      />
+                      <span className="anim-speed-end">Slow</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="anim-seq-footer">
+                  <button
+                    type="button"
+                    className="anim-seq-footer-btn"
+                    onClick={() => void saveCleanLessonCopy()}
+                  >
+                    🛡️ Save Clean Copy
+                  </button>
+                  <button
+                    type="button"
+                    className="anim-seq-footer-btn danger"
+                    onClick={() => {
+                      clearCurrentPageAnimations();
+                      setIsAnimSequencePaneOpen(false);
+                    }}
+                  >
+                    Clear All
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          <button
+            type="button"
+            className="dock-anim-step-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              stepAnimationBackward();
+            }}
+            disabled={slideAnimationStep <= 0}
+            title="Previous Animation Step"
+            aria-label="Previous Animation Step"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className={`dock-anim-step-counter ${isAnimSequencePaneOpen ? 'open' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!isPresentationMode) {
+                closeAllPopups();
+                setIsAnimSequencePaneOpen(!isAnimSequencePaneOpen);
+              } else {
+                resetSlideAnimationStep();
+              }
+            }}
+            title={
+              isPresentationMode
+                ? `Animation Step ${slideAnimationStep} of ${totalSlideAnimationSteps} (Click to reset to 0)`
+                : `Animation Step ${slideAnimationStep} of ${totalSlideAnimationSteps} — Click to reorder animation sequence`
+            }
+            aria-label={`Animation Step ${slideAnimationStep} of ${totalSlideAnimationSteps}`}
+          >
+            {slideAnimationStep}/{totalSlideAnimationSteps}
+          </button>
+
+          <button
+            type="button"
+            className={`dock-anim-step-btn forward ${slideAnimationStep < totalSlideAnimationSteps ? 'has-next' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              stepAnimationForward();
+            }}
+            disabled={slideAnimationStep >= totalSlideAnimationSteps}
+            title="Next Animation Step"
+            aria-label="Next Animation Step"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 18l6-6-6-6" />
+            </svg>
+          </button>
+        </div>
+      )}
     </div>
   );
 

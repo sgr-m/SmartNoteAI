@@ -102,8 +102,8 @@ input:focus-visible {
 }
 
 .btn-sm {
-  padding: 8px 18px;
-  font-size: 0.875rem;
+  padding: 7px 15px;
+  font-size: 0.84rem;
 }
 
 .btn:active {
@@ -141,18 +141,25 @@ input:focus-visible {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
 }
 
+.navbar-wrapper .container {
+  max-width: 1320px;
+}
+
 .navbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 20px;
   height: 76px;
 }
 
 .brand-logo {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-decoration: none;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .brand-logo img {
@@ -183,15 +190,19 @@ input:focus-visible {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 28px;
+  justify-content: center;
+  gap: clamp(12px, 1.35vw, 22px);
   list-style: none;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .nav-link {
   color: var(--text-body);
   text-decoration: none;
-  font-size: 0.94rem;
+  font-size: 0.9rem;
   font-weight: 500;
+  white-space: nowrap;
   transition: var(--transition-fast);
 }
 
@@ -203,6 +214,7 @@ input:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .mobile-drawer .mobile-demo-link {
@@ -220,7 +232,7 @@ input:focus-visible {
   padding: 8px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1120px) {
   .nav-links, .nav-actions .btn {
     display: none;
   }

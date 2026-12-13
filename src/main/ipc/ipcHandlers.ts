@@ -20,6 +20,7 @@ import {
   runGeminiGenerateWithFallback,
   sortGeminiModels,
 } from '../../shared/geminiModelUtils';
+import { getAIProviderMeta, isLikelyChatModelId } from '../../shared/aiProviderCatalog';
 
 const GEMINI_DISCOVERY_CACHE_TTL_MS = 5 * 60 * 1000;
 const geminiDiscoveredModelsCache = new Map<string, { ids: string[]; expiresAt: number }>();
@@ -48,9 +49,41 @@ function getGeminiDiscoveredModelsCache(endpoint: string, apiKey: string): strin
 
 // ─── Desktop Annotation Overlay Window ──────────────────────────────────────
 let annotationWindow: BrowserWindow | null = null;
+let annotationWindowReady = false;
+let annotationWindowLoadPromise: Promise<BrowserWindow | null> | null = null;
 let typographyWindow: BrowserWindow | null = null;
 let wasFullScreenBeforeDesktop = false;
 let wasMaximizedBeforeDesktop = false;
+let isRestoringMainWindow = false;
+let mainWindowRestoreListener: (() => void) | null = null;
+let desktopOverlayClosedHandler: (() => void) | null = null;
+let desktopRestoreCallback: ((win: BrowserWindow) => void) | null = null;
+let desktopPrewarmCallback: ((win: BrowserWindow | null) => Promise<void>) | null = null;
+
+export function destroyDesktopOverlay(): void {
+  if (annotationWindow && !annotationWindow.isDestroyed()) {
+    if (desktopOverlayClosedHandler) {
+      annotationWindow.removeListener('closed', desktopOverlayClosedHandler);
+      desktopOverlayClosedHandler = null;
+    }
+    annotationWindow.destroy();
+  }
+  annotationWindow = null;
+  annotationWindowReady = false;
+  annotationWindowLoadPromise = null;
+}
+
+export function restoreMainWindowFromDesktop(win: BrowserWindow | null): void {
+  if (win && !win.isDestroyed()) {
+    desktopRestoreCallback?.(win);
+  }
+}
+
+export function prewarmDesktopOverlay(win: BrowserWindow | null): void {
+  if (win && !win.isDestroyed()) {
+    void desktopPrewarmCallback?.(win);
+  }
+}
 
 let isDocumentDirty = false;
 let isForceQuitting = false;
@@ -305,13 +338,11 @@ export function setupIpcHandlers(services: Services): void {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win) return false;
     const next = flag !== undefined ? flag : !win.isFullScreen();
-    if (next) {
-      win.setAlwaysOnTop(true, 'screen-saver');
-      win.setFullScreen(true);
-    } else {
+    // Keep normal Z-order in fullscreen so Chrome / Alt-Tab / external apps open in front cleanly
+    if (win.isAlwaysOnTop()) {
       win.setAlwaysOnTop(false);
-      win.setFullScreen(false);
     }
+    win.setFullScreen(next);
     return win.isFullScreen();
   });
 
@@ -320,70 +351,109 @@ export function setupIpcHandlers(services: Services): void {
   });
 
   // ─── Show Desktop / Desktop Mode ───────────────────────────────────────
-  const restoreMainWindowState = (win: BrowserWindow) => {
-    if (!win || win.isDestroyed()) return;
-
-    if (wasFullScreenBeforeDesktop) {
-      if (win.isMinimized()) {
-        win.restore();
-      }
-      win.show();
-      win.setFullScreen(true);
-      win.setAlwaysOnTop(true, 'screen-saver');
-      win.focus();
-      win.webContents.send('window:setPresentationMode', true);
-      setTimeout(() => {
-        if (win && !win.isDestroyed() && wasFullScreenBeforeDesktop) {
-          if (!win.isFullScreen()) {
-            win.setFullScreen(true);
-          }
-          win.setAlwaysOnTop(true, 'screen-saver');
-        }
-      }, 50);
-    } else if (wasMaximizedBeforeDesktop) {
-      if (win.isMinimized()) {
-        win.restore();
-      }
-      win.show();
-      win.maximize();
-      win.setAlwaysOnTop(false);
-      win.focus();
-      win.webContents.send('window:setPresentationMode', false);
-    } else {
-      if (win.isMinimized()) {
-        win.restore();
-      }
-      win.show();
-      win.setAlwaysOnTop(false);
-      win.focus();
-      win.webContents.send('window:setPresentationMode', false);
+  const hideDesktopOverlayCleanly = () => {
+    if (annotationWindow && !annotationWindow.isDestroyed()) {
+      annotationWindow.hide();
     }
   };
 
-  const openDesktopOverlayWindow = async (callerWin: BrowserWindow | null, callerBounds?: Rectangle | null) => {
-    if (annotationWindow && !annotationWindow.isDestroyed()) {
-      annotationWindow.destroy();
-      annotationWindow = null;
+  const restoreMainWindowState = (win: BrowserWindow) => {
+    if (!win || win.isDestroyed() || isRestoringMainWindow) return;
+    isRestoringMainWindow = true;
+
+    if (mainWindowRestoreListener) {
+      win.removeListener('restore', mainWindowRestoreListener);
+      mainWindowRestoreListener = null;
     }
 
+    hideDesktopOverlayCleanly();
+
+    const finishReveal = (presentationMode: boolean) => {
+      if (!win || win.isDestroyed()) {
+        isRestoringMainWindow = false;
+        return;
+      }
+      win.setOpacity(1);
+      win.focus();
+      win.webContents.send('window:setPresentationMode', presentationMode);
+      isRestoringMainWindow = false;
+    };
+
+    const wasMin = win.isMinimized();
+    if (wasMin) {
+      win.setOpacity(0);
+      win.restore();
+    } else if (!win.isVisible()) {
+      // Tiny 18ms opacity veil eliminates any 1-frame DWM surface blink without DWM minimize/resize lag
+      win.setOpacity(0);
+    }
+
+    win.setAlwaysOnTop(false);
+
+    if (wasFullScreenBeforeDesktop) {
+      if (!win.isVisible()) {
+        win.show();
+      }
+      if (!win.isFullScreen()) {
+        const display = screen.getDisplayMatching(win.getBounds());
+        win.setBounds(display.bounds);
+        win.setFullScreen(true);
+        setTimeout(() => finishReveal(true), 60);
+      } else {
+        setTimeout(() => finishReveal(true), wasMin ? 45 : 18);
+      }
+    } else if (wasMaximizedBeforeDesktop) {
+      if (!win.isVisible()) {
+        win.show();
+      }
+      if (!win.isMaximized()) {
+        win.maximize();
+      }
+      setTimeout(() => finishReveal(false), wasMin ? 55 : 18);
+    } else {
+      if (!win.isVisible()) {
+        win.show();
+      }
+      setTimeout(() => finishReveal(false), wasMin ? 40 : 18);
+    }
+  };
+
+  desktopRestoreCallback = restoreMainWindowState;
+
+  const ensureDesktopOverlayWindow = async (
+    callerWin: BrowserWindow | null,
+    callerBounds?: Rectangle | null
+  ): Promise<BrowserWindow | null> => {
     const primaryDisplay = screen.getPrimaryDisplay();
     const display = callerBounds ? screen.getDisplayMatching(callerBounds) : primaryDisplay;
     const { bounds } = display;
-    const preloadPath = getPreloadPath();
-
     const pillSize = 56;
     const pillX = bounds.x + 28;
     const pillY = bounds.y + 120;
+
+    if (annotationWindow && !annotationWindow.isDestroyed()) {
+      annotationWindow.setPosition(pillX, pillY);
+      if (annotationWindowReady) {
+        return annotationWindow;
+      }
+      if (annotationWindowLoadPromise) {
+        return annotationWindowLoadPromise;
+      }
+    }
+
+    const preloadPath = getPreloadPath();
+    annotationWindowReady = false;
 
     annotationWindow = new BrowserWindow({
       x: pillX,
       y: pillY,
       width: pillSize,
       height: pillSize,
+      show: false,
       frame: false,
       transparent: true,
       alwaysOnTop: true,
-      focusable: false, // Do not steal focus from backdrop apps (e.g. fullscreen VS Code) so taskbar stays hidden
+      focusable: false,
       resizable: false,
       skipTaskbar: true,
       title: 'SmartBoard Studio - Return',
@@ -395,6 +465,7 @@ export function setupIpcHandlers(services: Services): void {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: false,
+        backgroundThrottling: false,
       },
     });
 
@@ -407,67 +478,83 @@ export function setupIpcHandlers(services: Services): void {
       }
     });
 
+    desktopOverlayClosedHandler = () => {
+      annotationWindow = null;
+      annotationWindowReady = false;
+      annotationWindowLoadPromise = null;
+      desktopOverlayClosedHandler = null;
+      const mainWin = services.getMainWindow?.() || callerWin;
+      if (mainWin && !mainWin.isDestroyed() && !mainWin.isVisible()) {
+        restoreMainWindowState(mainWin);
+      }
+    };
+    annotationWindow.on('closed', desktopOverlayClosedHandler);
+
     const isDev = !app.isPackaged;
     const fallbackFile = `file://${getRendererHtmlPath()}`;
     const callerUrl = callerWin && !callerWin.isDestroyed() ? callerWin.webContents.getURL() : null;
     const activeUrl = callerUrl || (isDev ? 'http://localhost:5173' : fallbackFile);
     const baseUrl = activeUrl.split('#')[0].split('?')[0];
     const overlayUrl = `${baseUrl}?overlay=desktop#overlay=desktop`;
-    await annotationWindow.loadURL(overlayUrl);
 
-    if (annotationWindow && !annotationWindow.isDestroyed()) {
-      annotationWindow.showInactive(); // Show without taking focus away from underlying fullscreen app
-    }
-
-    annotationWindow.on('closed', () => {
-      annotationWindow = null;
-      // Failsafe: if the desktop overlay is closed, always ensure main lesson window is restored and shown
-      const mainWin = services.getMainWindow?.() || callerWin;
-      if (mainWin && !mainWin.isDestroyed()) {
-        restoreMainWindowState(mainWin);
+    const winRef = annotationWindow;
+    annotationWindowLoadPromise = (async () => {
+      try {
+        await winRef.loadURL(overlayUrl);
+        await new Promise((resolve) => setTimeout(resolve, 35));
+        if (!winRef.isDestroyed()) {
+          annotationWindowReady = true;
+        }
+        return winRef.isDestroyed() ? null : winRef;
+      } catch (err) {
+        console.warn('Desktop overlay preload error:', err);
+        return winRef.isDestroyed() ? null : winRef;
       }
-    });
+    })();
 
-    return annotationWindow.id;
+    return annotationWindowLoadPromise;
+  };
+
+  desktopPrewarmCallback = async (win: BrowserWindow | null) => {
+    try {
+      const bounds = win && !win.isDestroyed() ? win.getBounds() : null;
+      await ensureDesktopOverlayWindow(win, bounds);
+    } catch {}
   };
 
   ipcMain.handle('window:showDesktop', async (e, options?: { isPresentationMode?: boolean }) => {
     const callerWin = BrowserWindow.fromWebContents(e.sender);
     const callerBounds = callerWin && !callerWin.isMinimized() ? callerWin.getBounds() : null;
 
-    // Preserve previous fullscreen / presentation mode state
     wasFullScreenBeforeDesktop = Boolean(
       options?.isPresentationMode ??
       (callerWin ? callerWin.isFullScreen() : false)
     );
     wasMaximizedBeforeDesktop = callerWin ? callerWin.isMaximized() : false;
 
-    if (callerWin && !callerWin.isDestroyed()) {
-      callerWin.setAlwaysOnTop(false);
-      callerWin.minimize();
+    try {
+      const pillWin = await ensureDesktopOverlayWindow(callerWin, callerBounds);
 
-      // If the user unminimizes / restores the main window directly via the Windows taskbar icon,
-      // cleanly dismiss the desktop floating return pill and restore fullscreen geometry
-      const onMainRestore = () => {
-        if (annotationWindow && !annotationWindow.isDestroyed()) {
-          annotationWindow.destroy();
-          annotationWindow = null;
+      if (pillWin && !pillWin.isDestroyed()) {
+        pillWin.showInactive();
+      }
+
+      if (callerWin && !callerWin.isDestroyed()) {
+        if (mainWindowRestoreListener) {
+          callerWin.removeListener('restore', mainWindowRestoreListener);
+          mainWindowRestoreListener = null;
         }
-        if (wasFullScreenBeforeDesktop && callerWin && !callerWin.isDestroyed()) {
-          callerWin.setFullScreen(true);
-          callerWin.setAlwaysOnTop(true, 'screen-saver');
-          callerWin.webContents.send('window:setPresentationMode', true);
-        }
-      };
-      callerWin.once('restore', onMainRestore);
+        callerWin.setAlwaysOnTop(false);
+        // Use hide() rather than minimize() so Windows keeps fullscreen bounds & GPU swapchain warm (0ms instant switch, zero white flash)
+        callerWin.hide();
+      }
+    } catch (err) {
+      console.error('Failed to switch to desktop mode:', err);
+      if (callerWin && !callerWin.isDestroyed()) {
+        callerWin.setOpacity(1);
+        callerWin.show();
+      }
     }
-
-    // Launch desktop floating return pill with a slight delay to allow the window minimize animation to start smoothly
-    setTimeout(() => {
-      openDesktopOverlayWindow(callerWin, callerBounds).catch((err) => {
-        console.error('Failed to open desktop overlay window:', err);
-      });
-    }, 120);
     return true;
   });
 
@@ -511,10 +598,8 @@ export function setupIpcHandlers(services: Services): void {
       const mainWin = services.getMainWindow?.() || BrowserWindow.getAllWindows().find((w) => w !== annotationWindow && !w.isDestroyed());
       if (mainWin && !mainWin.isDestroyed()) {
         restoreMainWindowState(mainWin);
-      }
-      if (annotationWindow && !annotationWindow.isDestroyed()) {
-        annotationWindow.destroy();
-        annotationWindow = null;
+      } else {
+        hideDesktopOverlayCleanly();
       }
     } catch (err) {
       console.error('Failed to restore main window:', err);
@@ -602,14 +687,16 @@ export function setupIpcHandlers(services: Services): void {
   // ─── Desktop Annotation Overlay ──────────────────────────────────────────
   ipcMain.handle('annotation:open', async (e) => {
     const callerWin = BrowserWindow.fromWebContents(e.sender);
-    return openDesktopOverlayWindow(callerWin);
+    const pillWin = await ensureDesktopOverlayWindow(callerWin);
+    if (pillWin && !pillWin.isDestroyed()) {
+      pillWin.showInactive();
+      return pillWin.id;
+    }
+    return null;
   });
 
   ipcMain.handle('annotation:close', async () => {
-    if (annotationWindow && !annotationWindow.isDestroyed()) {
-      annotationWindow.close();
-    }
-    annotationWindow = null;
+    hideDesktopOverlayCleanly();
     return true;
   });
 
@@ -719,14 +806,14 @@ export function setupIpcHandlers(services: Services): void {
     if (services.updateService) {
       return services.updateService.checkForUpdates();
     }
-    return { status: 'idle', currentVersion: app.getVersion() || '0.2.0' };
+    return { status: 'idle', currentVersion: app.getVersion() || '3.0.0' };
   });
 
   ipcMain.handle('updater:download', async () => {
     if (services.updateService) {
       return services.updateService.downloadUpdate();
     }
-    return { status: 'idle', currentVersion: app.getVersion() || '0.2.0' };
+    return { status: 'idle', currentVersion: app.getVersion() || '3.0.0' };
   });
 
   ipcMain.handle('updater:install', async () => {
@@ -737,14 +824,14 @@ export function setupIpcHandlers(services: Services): void {
   });
 
   ipcMain.handle('updater:getVersion', async () => {
-    return app.getVersion() || '0.2.0';
+    return app.getVersion() || '3.0.0';
   });
 
   ipcMain.handle('updater:getState', async () => {
     if (services.updateService) {
       return services.updateService.getState();
     }
-    return { status: 'idle', currentVersion: app.getVersion() || '0.2.0' };
+    return { status: 'idle', currentVersion: app.getVersion() || '3.0.0' };
   });
 
   // ─── AI Teaching Presentation Generator & Credentials (TASK-105) ───────────
@@ -762,13 +849,17 @@ export function setupIpcHandlers(services: Services): void {
     const validProviders = [
       'openai',
       'gemini',
+      'anthropic',
+      'groq',
+      'deepseek',
+      'openrouter',
+      'xai',
+      'mistral',
+      'perplexity',
       'ollama',
       'custom-openai',
       'kimi',
       'moonshot',
-      'deepseek',
-      'groq',
-      'openrouter',
       'custom',
     ];
     if (!validProviders.includes(cleanProvider)) {
@@ -924,6 +1015,9 @@ function isOpenAICompatibleProvider(provider: string): boolean {
     norm === 'deepseek' ||
     norm === 'groq' ||
     norm === 'openrouter' ||
+    norm === 'xai' ||
+    norm === 'mistral' ||
+    norm === 'perplexity' ||
     norm === 'custom'
   );
 }
@@ -936,11 +1030,15 @@ function resolveAIEndpoint(provider: string, customEndpoint?: string): string {
   if (customEndpoint && customEndpoint.trim().length > 0) {
     return customEndpoint.trim().replace(/\/+$/, '');
   }
+  if (norm === 'anthropic') return 'https://api.anthropic.com/v1';
   if (norm === 'ollama') return 'http://127.0.0.1:11434';
   if (norm === 'kimi' || norm === 'moonshot') return 'https://api.moonshot.cn/v1';
   if (norm === 'deepseek') return 'https://api.deepseek.com';
   if (norm === 'groq') return 'https://api.groq.com/openai/v1';
   if (norm === 'openrouter') return 'https://openrouter.ai/api/v1';
+  if (norm === 'xai') return 'https://api.x.ai/v1';
+  if (norm === 'mistral') return 'https://api.mistral.ai/v1';
+  if (norm === 'perplexity') return 'https://api.perplexity.ai';
   return 'https://api.openai.com/v1';
 }
 
@@ -977,11 +1075,46 @@ async function executeProviderConnectionTest(
         }
 
         const json = (await res.json()) as any;
-        const models = Array.isArray(json?.data)
+        const rawIds: string[] = Array.isArray(json?.data)
           ? json.data
               .map((m: { id: string }) => m.id)
               .filter((id: string) => typeof id === 'string')
-              .slice(0, 20)
+          : [];
+        const filteredIds = rawIds.filter((id) => isLikelyChatModelId(normProvider, id));
+        const models = (filteredIds.length > 0 ? filteredIds : rawIds).slice(0, 60);
+
+        return { success: true, latencyMs, models, provider: normProvider };
+      } finally {
+        clearTimeout(timer);
+      }
+    } else if (normProvider === 'anthropic') {
+      const endpoint = resolveAIEndpoint('anthropic', options?.customEndpoint);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error(`Request timed out after ${timeoutMs}ms`)), timeoutMs);
+
+      try {
+        const res = await fetch(`${endpoint}/models?limit=100`, {
+          method: 'GET',
+          headers: {
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+            'Content-Type': 'application/json',
+          },
+          signal: controller.signal,
+        });
+
+        const latencyMs = Date.now() - startTime;
+        if (!res.ok) {
+          const body = await res.text().catch(() => '');
+          throw new Error(`Anthropic API returned status ${res.status}: ${body || res.statusText}`);
+        }
+
+        const json = (await res.json()) as any;
+        const models = Array.isArray(json?.data)
+          ? json.data
+              .map((m: { id?: string }) => m?.id || '')
+              .filter(Boolean)
+              .slice(0, 40)
           : [];
 
         return { success: true, latencyMs, models, provider: normProvider };
@@ -1168,6 +1301,29 @@ async function executeProviderListModels(
         );
       }
       return sorted;
+    } else if (normProvider === 'anthropic') {
+      if (!apiKey) return [];
+      const endpoint = resolveAIEndpoint('anthropic', options?.customEndpoint);
+      const res = await fetch(`${endpoint}/models?limit=100`, {
+        method: 'GET',
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'Content-Type': 'application/json',
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok) return [];
+      const json = (await res.json()) as any;
+      const raw = Array.isArray(json?.data) ? json.data : [];
+      return raw
+        .filter((item: any) => item && typeof item.id === 'string')
+        .map((item: any) => ({
+          id: item.id,
+          name: item.display_name ? `${item.display_name} (${item.id})` : item.id,
+          provider: 'anthropic',
+          isLocal: false,
+        }));
     } else if (isOpenAICompatibleProvider(normProvider)) {
       if (!apiKey) return [];
       const endpoint = resolveAIEndpoint(normProvider, options?.customEndpoint);
@@ -1182,14 +1338,16 @@ async function executeProviderListModels(
       if (!res.ok) return [];
       const json = (await res.json()) as any;
       const raw = Array.isArray(json?.data) ? json.data : [];
-      return raw
+      const mapped = raw
         .filter((item: any) => item && typeof item.id === 'string')
         .map((item: any) => ({
           id: item.id,
-          name: item.id,
+          name: item.name && item.name !== item.id ? `${item.name} (${item.id})` : item.id,
           provider: normProvider,
           isLocal: false,
         }));
+      const filtered = mapped.filter((m: any) => isLikelyChatModelId(normProvider, m.id));
+      return (filtered.length > 0 ? filtered : mapped).slice(0, 120);
     }
     return [];
   } catch {
@@ -1387,9 +1545,44 @@ async function executeProviderGenerateText(
         provider: 'gemini',
         groundingSources: geminiResult.groundingSources,
       };
+    } else if (normProvider === 'anthropic') {
+      const endpoint = resolveAIEndpoint('anthropic', req.customEndpoint);
+      const model = req.model?.trim() || getAIProviderMeta('anthropic').defaultModel;
+      const bodyPayload: Record<string, unknown> = {
+        model,
+        max_tokens: req.maxTokens || 4096,
+        temperature: typeof req.temperature === 'number' ? req.temperature : 0.7,
+        messages: [{ role: 'user', content: req.prompt || '' }],
+      };
+      if (req.systemPrompt && req.systemPrompt.trim()) {
+        bodyPayload.system = req.systemPrompt.trim();
+      }
+
+      const res = await fetch(`${endpoint}/messages`, {
+        method: 'POST',
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(bodyPayload),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`Anthropic returned status ${res.status}: ${errText || res.statusText}`);
+      }
+
+      const json = (await res.json()) as any;
+      const textParts = Array.isArray(json?.content)
+        ? json.content.filter((b: any) => b?.type === 'text' && typeof b.text === 'string').map((b: any) => b.text)
+        : [];
+      return { success: true, text: textParts.join('\n'), model: json?.model || model, provider: 'anthropic' };
     } else if (isOpenAICompatibleProvider(normProvider)) {
       const endpoint = resolveAIEndpoint(normProvider, req.customEndpoint);
-      const model = req.model?.trim() || (normProvider === 'kimi' ? 'moonshot-v1-8k' : normProvider === 'deepseek' ? 'deepseek-chat' : 'gpt-4o-mini');
+      const defaultMod = normProvider === 'kimi' ? 'moonshot-v1-8k' : getAIProviderMeta(normProvider).defaultModel;
+      const model = req.model?.trim() || defaultMod;
 
       const messages: Array<{ role: 'system' | 'user'; content: string }> = [];
       if (req.systemPrompt && req.systemPrompt.trim()) {
@@ -1554,9 +1747,43 @@ async function executeProviderGenerateStructuredJson(
       });
       rawText = geminiResult.text;
       usedModel = geminiResult.model;
-    } else if (provider === 'openai' || provider === 'custom-openai') {
-      const endpoint = (req.customEndpoint?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
-      usedModel = req.model?.trim() || 'gpt-4o-mini';
+    } else if (provider === 'anthropic') {
+      const endpoint = resolveAIEndpoint('anthropic', req.customEndpoint);
+      usedModel = req.model?.trim() || getAIProviderMeta('anthropic').defaultModel;
+      const baseSystem = req.systemPrompt ? `${req.systemPrompt}\n\n` : '';
+      const sys = `${baseSystem}IMPORTANT: You must return ONLY a single, valid JSON object matching the requested schema. Do not wrap in markdown code fences or include conversational text.`;
+
+      const res = await fetch(`${endpoint}/messages`, {
+        method: 'POST',
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: usedModel,
+          system: sys,
+          messages: [{ role: 'user', content: req.prompt || '' }],
+          temperature: typeof req.temperature === 'number' ? req.temperature : 0.4,
+          max_tokens: req.maxTokens || 4096,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`Anthropic returned status ${res.status}: ${errText || res.statusText}`);
+      }
+
+      const json = (await res.json()) as any;
+      const textParts = Array.isArray(json?.content)
+        ? json.content.filter((b: any) => b?.type === 'text' && typeof b.text === 'string').map((b: any) => b.text)
+        : [];
+      rawText = textParts.join('\n');
+    } else if (isOpenAICompatibleProvider(provider)) {
+      const normProv = provider.trim().toLowerCase();
+      const endpoint = resolveAIEndpoint(normProv, req.customEndpoint);
+      usedModel = req.model?.trim() || getAIProviderMeta(normProv).defaultModel;
 
       const baseSystem = req.systemPrompt ? `${req.systemPrompt}\n\n` : '';
       const sys = `${baseSystem}IMPORTANT: You must return ONLY a single, valid JSON object matching the requested schema. No markdown wrapping.`;
@@ -1566,24 +1793,48 @@ async function executeProviderGenerateStructuredJson(
         { role: 'user', content: req.prompt || '' },
       ];
 
-      const res = await fetch(`${endpoint}/chat/completions`, {
+      const bodyObj: Record<string, unknown> = {
+        model: usedModel,
+        messages,
+        temperature: typeof req.temperature === 'number' ? req.temperature : 0.4,
+        max_tokens: req.maxTokens || 4096,
+      };
+      if (normProv !== 'perplexity') {
+        bodyObj.response_format = { type: 'json_object' };
+      }
+
+      let res = await fetch(`${endpoint}/chat/completions`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          model: usedModel,
-          messages,
-          temperature: typeof req.temperature === 'number' ? req.temperature : 0.4,
-          response_format: { type: 'json_object' },
-        }),
+        body: JSON.stringify(bodyObj),
         signal: controller.signal,
       });
 
+      // Some OpenAI-compatible providers reject response_format; retry once without it
+      if (!res.ok && res.status === 400 && bodyObj.response_format) {
+        const firstErr = await res.text().catch(() => '');
+        if (/response_format|json_object/i.test(firstErr)) {
+          delete bodyObj.response_format;
+          res = await fetch(`${endpoint}/chat/completions`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(bodyObj),
+            signal: controller.signal,
+          });
+        } else {
+          throw new Error(`${normProv.toUpperCase()} returned status 400: ${firstErr || res.statusText}`);
+        }
+      }
+
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
-        throw new Error(`OpenAI returned status ${res.status}: ${errText || res.statusText}`);
+        throw new Error(`${normProv.toUpperCase()} returned status ${res.status}: ${errText || res.statusText}`);
       }
 
       const json = (await res.json()) as any;

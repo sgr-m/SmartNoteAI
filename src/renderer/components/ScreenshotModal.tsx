@@ -228,15 +228,17 @@ export function ScreenshotModal({
               🎨 Whiteboard Canvas
             </button>
 
-            <button
-              className={`screenshot-mode-btn ${captureMode === 'fullscreen' ? 'active' : ''}`}
-              onClick={() => {
-                setCaptureMode('fullscreen');
-                capture('fullscreen');
-              }}
-            >
-              🖥️ Full Display Screen
-            </button>
+            {Boolean(window.electronAPI) && (
+              <button
+                className={`screenshot-mode-btn ${captureMode === 'fullscreen' ? 'active' : ''}`}
+                onClick={() => {
+                  setCaptureMode('fullscreen');
+                  capture('fullscreen');
+                }}
+              >
+                🖥️ Full Display Screen
+              </button>
+            )}
 
             <button
               className={`screenshot-mode-btn ${captureMode === 'area' ? 'active' : ''}`}

@@ -37,7 +37,7 @@
   position: absolute;
   top: 0;
   right: 0;
-  bottom: 68px; /* Leave bottom floating dock accessible */
+  bottom: 50px; /* Leave bottom dock accessible */
   width: 360px;
   min-width: 260px;
   max-width: 85vw;

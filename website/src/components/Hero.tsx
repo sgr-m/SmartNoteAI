@@ -12,7 +12,7 @@ export const Hero: React.FC = () => {
         <div className="hero-content">
           <div className="hero-badge-pill">
             <span className="dot" aria-hidden="true"></span>
-            <span>Windows 10 &amp; 11 (64-bit) &bull; Official Release v2.1.0</span>
+            <span>Windows 10 &amp; 11 (64-bit) &bull; Official Release v3.0.0</span>
           </div>
 
           <h1 className="hero-title">
@@ -121,7 +121,7 @@ export const Hero: React.FC = () => {
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
               </svg>
-              SmartNoteAI.Setup.2.1.0.exe (Windows x64)
+              SmartNoteAI.Setup.3.0.0.exe (Windows x64)
             </span>
             <span>&bull;</span>
             <span className="hero-meta-item">

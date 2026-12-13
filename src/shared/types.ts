@@ -22,6 +22,66 @@ export interface BoundingBox {
   height: number;
 }
 
+// ─── Element Animations ───────────────────────────────────────────────────────
+
+export type ElementAnimationCategory = 'entry' | 'motion' | 'emphasis' | 'exit';
+
+export type EntryAnimationEffect =
+  | 'appear'
+  | 'fade-in'
+  | 'float-up'
+  | 'float-down'
+  | 'wipe-right'
+  | 'wipe-down'
+  | 'typewriter'
+  | 'fly-in-left'
+  | 'fly-in-right'
+  | 'fly-in-up'
+  | 'fly-in-down'
+  | 'zoom-in'
+  | 'pop-bounce'
+  | 'spin-in';
+
+export type MotionPathEffect =
+  | 'move-line-right'
+  | 'move-line-left'
+  | 'move-line-up'
+  | 'move-line-down'
+  | 'move-arc'
+  | 'move-wave'
+  | 'move-loop'
+  | 'move-custom-path';
+
+export type ExitAnimationEffect =
+  | 'disappear'
+  | 'fade-out'
+  | 'float-out-up'
+  | 'float-out-down'
+  | 'fly-out-left'
+  | 'fly-out-right'
+  | 'fly-out-up'
+  | 'fly-out-down'
+  | 'wipe-out-left'
+  | 'zoom-out';
+
+export type ElementAnimationEffect = EntryAnimationEffect | MotionPathEffect | ExitAnimationEffect;
+
+export type ElementAnimationEasing = 'ease-out' | 'ease-in-out' | 'spring' | 'linear';
+
+export interface ElementAnimationStep {
+  id: string;
+  order: number;
+  category: ElementAnimationCategory;
+  effect: ElementAnimationEffect;
+  durationMs: number;
+  delayMs?: number;
+  easing?: ElementAnimationEasing;
+  trigger: 'onClick' | 'withPrevious' | 'afterPrevious';
+  /** Motion path waypoints relative to the element's anchor (0, 0) */
+  pathPoints?: Point[];
+  smoothCurve?: boolean;
+}
+
 // ─── Stroke ───────────────────────────────────────────────────────────────────
 
 export type PenType =
@@ -58,6 +118,8 @@ export interface StrokeObject {
   visible?: boolean;
   layerId: string;
   createdAt: number;
+  morphKey?: string;
+  animations?: ElementAnimationStep[];
 }
 
 // ─── Shape ────────────────────────────────────────────────────────────────────
@@ -130,6 +192,8 @@ export interface ShapeObject {
   layerId: string;
   label?: string;
   params?: Record<string, any>;
+  morphKey?: string;
+  animations?: ElementAnimationStep[];
 }
 
 // ─── Text ─────────────────────────────────────────────────────────────────────
@@ -164,6 +228,8 @@ export interface TextObject {
   isMarkdown?: boolean;
   lineHeight?: number;
   borderRadius?: number;
+  morphKey?: string;
+  animations?: ElementAnimationStep[];
 }
 
 // ─── Image ────────────────────────────────────────────────────────────────────
@@ -187,6 +253,8 @@ export interface ImageObject {
   diagramType?: string;
   diagramColor?: string;
   isGif?: boolean;
+  morphKey?: string;
+  animations?: ElementAnimationStep[];
 }
 
 // ─── Video ────────────────────────────────────────────────────────────────────
@@ -209,6 +277,8 @@ export interface VideoObject {
   muted?: boolean;
   autoplay?: boolean;
   posterDataUrl?: string;
+  morphKey?: string;
+  animations?: ElementAnimationStep[];
 }
 
 // ─── Group (Multi-Object Selection) ──────────────────────────────────────────
@@ -226,6 +296,8 @@ export interface GroupObject {
   locked: boolean;
   visible?: boolean;
   layerId: string;
+  morphKey?: string;
+  animations?: ElementAnimationStep[];
 }
 
 // ─── Document Object Union ────────────────────────────────────────────────────
@@ -283,7 +355,23 @@ export interface Page {
   transition?: PageTransition;
 }
 
-export type TransitionType = 'none' | 'fade' | 'slide-left' | 'slide-right' | 'slide-up' | 'slide-down' | 'wipe';
+export type TransitionType =
+  | 'none'
+  | 'morph'
+  | 'fade'
+  | 'push-left'
+  | 'push-right'
+  | 'push-up'
+  | 'push-down'
+  | 'slide-left'
+  | 'slide-right'
+  | 'slide-up'
+  | 'slide-down'
+  | 'wipe'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'split'
+  | 'flip';
 
 export interface PageTransition {
   type: TransitionType;

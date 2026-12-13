@@ -52,13 +52,30 @@ import { Globe3DModal } from './geography/Globe3DModal';
 import { GisThematicModal } from './geography/GisThematicModal';
 import { Solid3DType } from '../engine/geometry3DMath';
 import { executeAddMultipleObjects } from '../services/subjectModules/commonHelpers';
+import { isWebDemoMode } from '../utils/webDemoMode';
 import './SubjectToolsModal.css';
+
+const WEB_DEMO_EXCLUDED_GEO_TOOLS = new Set([
+  'geo-tool-resource-centre',
+  'geo-tool-india-political',
+  'geo-tool-soi-toposheets',
+  'geo-tool-topo-symbols',
+  'geo-tool-india-outline-worksheet',
+]);
+
+const WEB_DEMO_EXCLUDED_GEO_MODALS = new Set([
+  'geographyResourceCentre',
+  'geographyOutlineMaps',
+  'geographyAtlas',
+  'topographicalViewer',
+]);
 
 interface SubjectToolsModalProps {
   onClose: () => void;
 }
 
 export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.ReactElement {
+  const webDemo = isWebDemoMode();
   const { docState, docDispatch, commandSystem } = useAppContext();
   const [activeSubject, setActiveSubject] = useState<SubjectId | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -134,8 +151,18 @@ export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.Re
 
   const subjects = SubjectRegistry.getAllModules().filter((m) => (m.id as string) !== 'generalTeaching');
 
-  // Filter tools based on active tab and query
-  const allTools = SubjectRegistry.getAllTools().filter((t) => (t.subjectId as string) !== 'generalTeaching');
+  // Filter tools based on active tab and query (excluding Survey of India & Topographical maps in Web Demo)
+  const allTools = SubjectRegistry.getAllTools().filter((t) => {
+    if ((t.subjectId as string) === 'generalTeaching') return false;
+    if (
+      webDemo &&
+      (WEB_DEMO_EXCLUDED_GEO_TOOLS.has(t.id) ||
+        (t.interactiveModal && WEB_DEMO_EXCLUDED_GEO_MODALS.has(t.interactiveModal)))
+    ) {
+      return false;
+    }
+    return true;
+  });
   const cleanQuery = searchQuery.trim().toLowerCase();
 
   const displayedTools = allTools.filter((t) => {
@@ -155,6 +182,22 @@ export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.Re
   });
 
   const handleToolClick = (tool: SubjectTool) => {
+    if (
+      webDemo &&
+      (WEB_DEMO_EXCLUDED_GEO_TOOLS.has(tool.id) ||
+        (tool.interactiveModal && WEB_DEMO_EXCLUDED_GEO_MODALS.has(tool.interactiveModal)))
+    ) {
+      window.dispatchEvent(
+        new CustomEvent('smartboard:web-demo-upgrade', {
+          detail: {
+            featureName: 'Survey of India & Topographical Maps',
+            featureDescription:
+              'Official Survey of India maps and 1:50,000 Topographical Open Series Sheets are included exclusively in the Windows Desktop App.',
+          },
+        })
+      );
+      return;
+    }
     if (tool.interactiveModal) {
       switch (tool.interactiveModal) {
         case 'calculator':
@@ -433,7 +476,7 @@ export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.Re
 
             {/* Scrollable Body with 3 Tiles Per Row */}
             <div className="win10-tools-scrollbox">
-              {activeSubject === 'geography' && !searchQuery && (
+              {activeSubject === 'geography' && !searchQuery && !webDemo && (
                 <div className="win10-geography-banner">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                     <span style={{ fontSize: '32px' }}>🌍</span>
@@ -451,6 +494,38 @@ export function SubjectToolsModal({ onClose }: SubjectToolsModalProps): React.Re
                     onClick={() => setActiveSubmodal('geographyResourceCentre')}
                   >
                     Open Resource Centre ↗
+                  </button>
+                </div>
+              )}
+
+              {activeSubject === 'geography' && !searchQuery && webDemo && (
+                <div className="win10-geography-banner">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                    <span style={{ fontSize: '28px' }}>🌍</span>
+                    <div>
+                      <strong style={{ fontSize: '14px', display: 'block', color: '#38bdf8' }}>
+                        Interactive 3D Earth &amp; Globe Lab (Online Edition)
+                      </strong>
+                      <span style={{ fontSize: '12px', color: '#cbd5e1' }}>
+                        Official Survey of India Political/Physical/Outline Maps &amp; Topographical Sheets are available in the Windows Desktop App.
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    className="win10-geo-open-btn"
+                    onClick={() => {
+                      window.dispatchEvent(
+                        new CustomEvent('smartboard:web-demo-upgrade', {
+                          detail: {
+                            featureName: 'Survey of India & Topographical Maps',
+                            featureDescription:
+                              'Explore offline Survey of India maps, district boundaries, and 1:50,000 topographical sheets in the Windows Desktop App.',
+                          },
+                        })
+                      );
+                    }}
+                  >
+                    Desktop App ↗
                   </button>
                 </div>
               )}

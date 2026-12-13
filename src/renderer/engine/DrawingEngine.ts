@@ -27,6 +27,7 @@ import {
   BoundingBox,
   ToolId,
   Layer,
+  MotionPathEffect,
 } from '../../shared/types';
 import { v4 as uuidv4 } from 'uuid';
 import { isLatexSyntax, isPureLatexFormula, getCachedLatexImage, measureLatexSize } from '../services/latexService';
@@ -39,6 +40,13 @@ import { isGeoShapeType } from '../services/geography/types';
 import { hitTestGeoFeature, getGeoMapTransform } from './geographyShapeRenderer';
 import { GeoAnnotationItem } from '../services/geography/types';
 import { recognizeShapeGesture, RecognizedShapeResult } from '../services/shapeRecognitionService';
+import {
+  ElementRuntimeTransform,
+  getDefaultMotionPathPoints,
+  getMotionPathPolyline,
+  getObjectCenterAndSize,
+  simplifyPathPoints,
+} from '../utils/elementAnimationEngine';
 
 
 export interface ShapeStyle {
@@ -186,6 +194,30 @@ export class DrawingEngine {
   private lastErasePos: Point | null = null;
   private imageCache = new Map<string, HTMLImageElement>();
 
+  // Non-destructive per-element runtime animation state
+  private runtimeAnimationTransforms: Map<string, ElementRuntimeTransform> = new Map();
+  private isPresentationMode = false;
+  private animationScratchCanvas: HTMLCanvasElement | null = null;
+  private animationScratchCtx: CanvasRenderingContext2D | null = null;
+  private customMotionPathSession: {
+    objectId: string;
+    startCenter: Point;
+    points: Point[];
+    onComplete: (relPoints: Point[]) => void;
+  } | null = null;
+  private draggingMotionPathHandle: {
+    objectId: string;
+    initialObject: CanvasObject;
+    stepId: string;
+    pointIndex: number;
+    baseOffset: Point;
+    initialPoints: Point[];
+    isEndpoint: boolean;
+    startCenter: Point;
+    effect: MotionPathEffect;
+    currentUpdatedObj: CanvasObject | null;
+  } | null = null;
+
   constructor(options: {
     committedCanvas: HTMLCanvasElement;
     activeCanvas: HTMLCanvasElement;
@@ -301,12 +333,37 @@ export class DrawingEngine {
 
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
+    // Interactive Custom Motion Path Drawing Mode
+    if (this.customMotionPathSession) {
+      const sc = this.customMotionPathSession.startCenter;
+      const distFromCenter = Math.hypot(docPt.x - sc.x, docPt.y - sc.y);
+      this.customMotionPathSession.points = distFromCenter < 24 ? [sc] : [sc, docPt];
+      this.renderActiveLayer();
+      return;
+    }
+
     // If not in select tool, clear any lingering selection immediately
     if (this.activeTool !== 'select' && this.selectedObjectId) {
       this.selectedObjectId = null;
       this.selectedGroupObject = null;
       this.callbacks.onSelectObject?.(null);
       this.clearActiveCanvas();
+    }
+
+    // Check if user clicked a motion path endpoint arrow or waypoint handle in select mode
+    if (this.activeTool === 'select' && !this.isPresentationMode) {
+      const mpHandle = this.hitTestMotionPathHandle(docPt);
+      if (mpHandle) {
+        this.draggingMotionPathHandle = mpHandle;
+        if (!mpHandle.initialObject.locked) {
+          this.selectedGroupObject = null;
+          this.selectedObjectId = mpHandle.objectId;
+          this.callbacks.onSelectObject?.(mpHandle.initialObject);
+        }
+        this.activeCanvas.style.cursor = 'grabbing';
+        this.renderActiveLayer();
+        return;
+      }
     }
 
     // Check if user clicked a resize handle of the currently selected object (single or group) in select mode
@@ -508,6 +565,7 @@ export class DrawingEngine {
             if (this.cloneMode) {
               const clone = JSON.parse(JSON.stringify(hit)) as CanvasObject;
               clone.id = uuidv4();
+              delete clone.animations;
               this.committedObjects.push(clone);
               this.callbacks.onDuplicateClone?.(clone);
             }
@@ -558,6 +616,10 @@ export class DrawingEngine {
 
     // Hover pointer indicator & resize handle cursor changes when not dragging
     if (!this.isPointerDown) {
+      if (this.customMotionPathSession) {
+        this.activeCanvas.style.cursor = 'crosshair';
+        return;
+      }
       // Automatically sense for video elements under pointer to show translucent controls
       let hoveredVideoId: string | null = null;
       for (let i = this.committedObjects.length - 1; i >= 0; i--) {
@@ -577,12 +639,39 @@ export class DrawingEngine {
 
       if (this.activeTool === 'eraser') {
         this.requestActiveRender();
-      } else if (this.activeTool === 'select' && this.selectedObjectId) {
-        const selObj = this.committedObjects.find((o) => o.id === this.selectedObjectId);
-        if (selObj) {
-          const h = this.hitTestResizeHandle(docPt, selObj);
-          this.updateCursorForHandle(h);
+      } else if (this.activeTool === 'select') {
+        if (!this.isPresentationMode && this.hitTestMotionPathHandle(docPt)) {
+          this.activeCanvas.style.cursor = 'grab';
+          return;
         }
+        if (this.selectedObjectId) {
+          const selObj = this.committedObjects.find((o) => o.id === this.selectedObjectId);
+          if (selObj) {
+            const h = this.hitTestResizeHandle(docPt, selObj);
+            this.updateCursorForHandle(h);
+          } else {
+            this.updateToolCursor();
+          }
+        } else {
+          this.updateToolCursor();
+        }
+      }
+      return;
+    }
+
+    // ── Dragging Motion Path Arrow / Waypoint Live Preview ──
+    if (this.draggingMotionPathHandle) {
+      this.applyMotionPathHandleDrag(docPt);
+      return;
+    }
+
+    // ── Custom Motion Path Drawing Live Preview ──
+    if (this.customMotionPathSession) {
+      const pts = this.customMotionPathSession.points;
+      const last = pts[pts.length - 1];
+      if (!last || distSq(docPt, last) >= 9) {
+        pts.push(docPt);
+        this.renderActiveLayer();
       }
       return;
     }
@@ -716,6 +805,40 @@ export class DrawingEngine {
 
     if (this.isPanning) {
       this.isPanning = false;
+      return;
+    }
+
+    if (this.draggingMotionPathHandle) {
+      const drag = this.draggingMotionPathHandle;
+      this.draggingMotionPathHandle = null;
+      this.updateToolCursor();
+      this.clearActiveCanvas();
+      if (drag.currentUpdatedObj) {
+        this.callbacks.onUpdateObject?.(drag.currentUpdatedObj, drag.initialObject);
+      }
+      this.redrawCommitted(this.committedObjects);
+      return;
+    }
+
+    if (this.customMotionPathSession) {
+      const session = this.customMotionPathSession;
+      const sc = session.startCenter;
+      const rawPts = session.points.length >= 2 ? session.points : [sc, this.currentPointerPos || sc];
+      const relRaw = rawPts.map((pt, idx) =>
+        idx === 0 ? { x: 0, y: 0 } : { x: Math.round(pt.x - sc.x), y: Math.round(pt.y - sc.y) }
+      );
+      const simplified = simplifyPathPoints(relRaw, 8);
+      if (simplified.length >= 2) {
+        simplified[0] = { x: 0, y: 0 };
+      }
+      this.customMotionPathSession = null;
+      this.updateToolCursor();
+      this.clearActiveCanvas();
+      this.redrawCommitted(this.committedObjects);
+      const endPt = simplified[simplified.length - 1] || { x: 0, y: 0 };
+      if (simplified.length >= 2 && (Math.hypot(endPt.x, endPt.y) > 10 || simplified.length > 2)) {
+        session.onComplete(simplified);
+      }
       return;
     }
 
@@ -1160,6 +1283,10 @@ export class DrawingEngine {
     const ctx = this.activeCtx;
     this.clearActiveCanvas();
 
+    if (this.customMotionPathSession) {
+      this.renderCustomMotionPathPreview(ctx);
+    }
+
     // 1. Draw Ephemeral Laser Trails (pulsing/blinking rapidly before fade-out)
     if (this.laserTrails.length > 0) {
       const now = Date.now();
@@ -1282,6 +1409,42 @@ export class DrawingEngine {
       const updated = this.applyDeltaToObject(this.draggedObjectInitial, deltaX, deltaY);
       this.renderObject(ctx, updated);
       this.drawSelectionOutline(ctx, this.getObjectBoundingBox(updated), updated);
+    }
+
+    // 5c. Draw target landing ghost when dragging a Motion Path arrow/waypoint
+    if (this.draggingMotionPathHandle) {
+      const drag = this.draggingMotionPathHandle;
+      const obj = drag.currentUpdatedObj || drag.initialObject;
+      const motionSteps = [...(obj.animations || [])]
+        .filter((st) => st.category === 'motion')
+        .sort((a, b) => a.order - b.order);
+      let totalDx = 0;
+      let totalDy = 0;
+      for (const st of motionSteps) {
+        const pts = st.pathPoints && st.pathPoints.length >= 2
+          ? st.pathPoints
+          : getDefaultMotionPathPoints(st.effect as MotionPathEffect);
+        const endPt = pts[pts.length - 1] || { x: 0, y: 0 };
+        totalDx += endPt.x;
+        totalDy += endPt.y;
+        if (st.id === drag.stepId) break;
+      }
+      const bbox = this.getObjectBoundingBox(obj);
+      const s = this.zoom * this.devicePixelRatio;
+      const gx = (bbox.x + totalDx + this.panX) * s;
+      const gy = (bbox.y + totalDy + this.panY) * s;
+      const gw = bbox.width * s;
+      const gh = bbox.height * s;
+
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.1)';
+      ctx.lineWidth = 2 * this.devicePixelRatio;
+      ctx.setLineDash([6 * this.devicePixelRatio, 4 * this.devicePixelRatio]);
+      ctx.fillRect(gx, gy, gw, gh);
+      ctx.strokeRect(gx, gy, gw, gh);
+      ctx.setLineDash([]);
+      ctx.restore();
     }
 
     // 6. Draw rectangular marquee selection preview (Mouse)
@@ -2179,6 +2342,8 @@ export class DrawingEngine {
       const obj = this.committedObjects[i];
       if (obj.locked) continue;
       if (obj.visible === false) continue;
+      const anim = this.runtimeAnimationTransforms.get(obj.id);
+      if (anim && (!anim.visible || anim.opacity <= 0.005)) continue;
       const layer = this.layersMap.get(obj.layerId);
       if (layer && (!layer.visible || layer.locked)) continue;
 
@@ -2223,6 +2388,8 @@ export class DrawingEngine {
     for (let i = this.committedObjects.length - 1; i >= 0; i--) {
       const obj = this.committedObjects[i];
       if (obj.visible === false) continue;
+      const anim = this.runtimeAnimationTransforms.get(obj.id);
+      if (anim && (!anim.visible || anim.opacity <= 0.005)) continue;
       const layer = this.layersMap.get(obj.layerId);
       if (layer && !layer.visible) continue;
       if (obj.type !== 'shape' || !isGeoShapeType((obj as ShapeObject).shapeType)) continue;
@@ -2245,6 +2412,8 @@ export class DrawingEngine {
     const sortedObjects = [...this.committedObjects].reverse();
     for (const obj of sortedObjects) {
       if (obj.visible === false) continue;
+      const anim = this.runtimeAnimationTransforms.get(obj.id);
+      if (anim && (!anim.visible || anim.opacity <= 0.005)) continue;
       const layer = this.layersMap.get(obj.layerId);
       if (layer && !layer.visible) continue;
       const isObjLocked = Boolean(obj.locked || (layer && layer.locked));
@@ -2323,7 +2492,15 @@ export class DrawingEngine {
           tw = Math.max(tw || 0, m.width);
           th = Math.max(th || 0, m.height);
         } else if (isMarkdown) {
-          const m = measureMarkdownSize(t.content, t.fontSize || 36, t.fontFamily, Math.max(1200, (t.width || 800) * 1.1, 1600));
+          const m = measureMarkdownSize(
+            t.content,
+            t.fontSize || 36,
+            t.fontFamily,
+            Math.max(1200, (t.width || 800) * 1.1, 1600),
+            t.lineHeight || 1.45,
+            t.textAlign || 'left',
+            { fontWeight: t.fontWeight, fontStyle: t.fontStyle, textDecoration: t.textDecoration }
+          );
           tw = tw || m.width;
           th = th || m.height;
         } else {
@@ -3566,17 +3743,529 @@ export class DrawingEngine {
       if (layer && !layer.visible) {
         continue;
       }
-      if (layer && layer.opacity !== undefined && layer.opacity < 1) {
-        this.committedCtx.save();
-        this.committedCtx.globalAlpha *= layer.opacity;
-        this.renderObject(this.committedCtx, obj);
-        this.committedCtx.restore();
-      } else {
-        this.renderObject(this.committedCtx, obj);
+      const anim = this.runtimeAnimationTransforms.get(obj.id);
+      if (anim && (!anim.visible || anim.opacity <= 0.005)) {
+        continue;
+      }
+      const layerAlpha = layer && layer.opacity !== undefined && layer.opacity < 1 ? layer.opacity : 1;
+      this.renderObjectWithRuntimeTransform(this.committedCtx, obj, anim, layerAlpha);
+    }
+
+    // Edit-mode-only motion path tracks & step badge indicators (completely invisible in Presentation Mode)
+    if (!this.isPresentationMode) {
+      for (const obj of sortedObjects) {
+        if (hiddenIds.has(obj.id) || obj.visible === false) continue;
+        const layer = this.layersMap.get(obj.layerId);
+        if (layer && !layer.visible) continue;
+        if (!obj.animations || obj.animations.length === 0) continue;
+        this.drawEditModeMotionPaths(this.committedCtx, obj);
+      }
+      for (const obj of sortedObjects) {
+        if (hiddenIds.has(obj.id) || obj.visible === false) continue;
+        const layer = this.layersMap.get(obj.layerId);
+        if (layer && !layer.visible) continue;
+        if (!obj.animations || obj.animations.length === 0) continue;
+        const anim = this.runtimeAnimationTransforms.get(obj.id);
+        if (anim && (!anim.visible || anim.opacity <= 0.005)) continue;
+        this.drawEditModeAnimationBadges(this.committedCtx, obj, anim);
       }
     }
 
     this.updateSelectionOutlineIfActive();
+  }
+
+  private renderCustomMotionPathPreview(ctx: CanvasRenderingContext2D): void {
+    const session = this.customMotionPathSession;
+    if (!session) return;
+    const s = this.zoom * this.devicePixelRatio;
+    const dpr = this.devicePixelRatio;
+    const sc = session.startCenter;
+    const sx = (sc.x + this.panX) * s;
+    const sy = (sc.y + this.panY) * s;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(sx, sy, 8 * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2 * dpr;
+    ctx.stroke();
+
+    if (session.points.length >= 2) {
+      ctx.beginPath();
+      session.points.forEach((pt, idx) => {
+        const px = (pt.x + this.panX) * s;
+        const py = (pt.y + this.panY) * s;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3 * dpr;
+      ctx.setLineDash([7 * dpr, 5 * dpr]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const tip = session.points[session.points.length - 1];
+      const tx = (tip.x + this.panX) * s;
+      const ty = (tip.y + this.panY) * s;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 6 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawEditModeMotionPaths(ctx: CanvasRenderingContext2D, obj: CanvasObject): void {
+    const steps = [...(obj.animations || [])].sort((a, b) => a.order - b.order);
+    const motionSteps = steps.filter((s) => s.category === 'motion');
+    if (motionSteps.length === 0) return;
+
+    const s = this.zoom * this.devicePixelRatio;
+    const dpr = this.devicePixelRatio;
+    const center = getObjectCenterAndSize(obj);
+    let curDx = 0;
+    let curDy = 0;
+
+    ctx.save();
+    for (const step of motionSteps) {
+      const rawPts =
+        step.pathPoints && step.pathPoints.length >= 2
+          ? step.pathPoints
+          : getDefaultMotionPathPoints(step.effect as MotionPathEffect);
+      const smooth = Boolean(
+        step.smoothCurve ||
+          step.effect === 'move-arc' ||
+          step.effect === 'move-wave' ||
+          step.effect === 'move-loop' ||
+          step.effect === 'move-custom-path'
+      );
+      const poly = getMotionPathPolyline(rawPts, smooth, 14);
+      if (poly.length < 2) continue;
+
+      ctx.beginPath();
+      poly.forEach((pt, idx) => {
+        const px = (center.cx + curDx + pt.x + this.panX) * s;
+        const py = (center.cy + curDy + pt.y + this.panY) * s;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      ctx.lineWidth = 2.4 * dpr;
+      ctx.setLineDash([7 * dpr, 5 * dpr]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const startX = (center.cx + curDx + poly[0].x + this.panX) * s;
+      const startY = (center.cy + curDy + poly[0].y + this.panY) * s;
+      ctx.beginPath();
+      ctx.arc(startX, startY, 4.5 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = '#4ade80';
+      ctx.fill();
+
+      const prevPt = poly[poly.length - 2];
+      const endRel = poly[poly.length - 1];
+      const prevX = (center.cx + curDx + prevPt.x + this.panX) * s;
+      const prevY = (center.cy + curDy + prevPt.y + this.panY) * s;
+      const endX = (center.cx + curDx + endRel.x + this.panX) * s;
+      const endY = (center.cy + curDy + endRel.y + this.panY) * s;
+      const angle = Math.atan2(endY - prevY, endX - prevX);
+      const arrowLen = 10 * dpr;
+
+      ctx.beginPath();
+      ctx.moveTo(endX, endY);
+      ctx.lineTo(endX - arrowLen * Math.cos(angle - Math.PI / 6), endY - arrowLen * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(endX - arrowLen * Math.cos(angle + Math.PI / 6), endY - arrowLen * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
+
+      // Draggable arrow handle halo
+      ctx.beginPath();
+      ctx.arc(endX, endY, 9 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1.4 * dpr;
+      ctx.stroke();
+
+      // Show draggable intermediate control waypoint dots when this object is selected
+      if (obj.id === this.selectedObjectId && rawPts.length >= 3) {
+        for (let wi = 1; wi < rawPts.length - 1; wi++) {
+          const wx = (center.cx + curDx + rawPts[wi].x + this.panX) * s;
+          const wy = (center.cy + curDy + rawPts[wi].y + this.panY) * s;
+          ctx.beginPath();
+          ctx.arc(wx, wy, 5.5 * dpr, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.strokeStyle = '#0ea5e9';
+          ctx.lineWidth = 2 * dpr;
+          ctx.stroke();
+        }
+      }
+
+      const ordLabel = String(Math.max(1, Math.round(step.order || 1)));
+      ctx.font = `700 ${Math.round(10 * dpr)}px "Segoe UI", system-ui, sans-serif`;
+      const bw = 18 * dpr;
+      const bh = 18 * dpr;
+      const bx = endX + 12 * dpr;
+      const by = endY - 9 * dpr;
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 9 * dpr);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ordLabel, bx + bw / 2, by + bh / 2 + 0.5 * dpr);
+
+      curDx += endRel.x;
+      curDy += endRel.y;
+    }
+    ctx.restore();
+  }
+
+  private hitTestMotionPathHandle(docPt: Point) {
+    const endpointThresh = 20 / Math.max(0.25, this.zoom);
+    const waypointThresh = 16 / Math.max(0.25, this.zoom);
+    // Prioritize selected object first, then other visible objects
+    const orderedObjs = [...this.committedObjects].sort((a, b) => {
+      if (a.id === this.selectedObjectId) return -1;
+      if (b.id === this.selectedObjectId) return 1;
+      return 0;
+    });
+
+    for (const obj of orderedObjs) {
+      if (obj.visible === false || !obj.animations || obj.animations.length === 0) continue;
+      const layer = this.layersMap.get(obj.layerId);
+      if (layer && !layer.visible) continue;
+      const anim = this.runtimeAnimationTransforms.get(obj.id);
+      if (anim && (!anim.visible || anim.opacity <= 0.005)) continue;
+
+      const motionSteps = [...obj.animations]
+        .filter((s) => s.category === 'motion')
+        .sort((a, b) => a.order - b.order);
+      if (motionSteps.length === 0) continue;
+
+      const center = getObjectCenterAndSize(obj);
+      let curDx = 0;
+      let curDy = 0;
+
+      for (const step of motionSteps) {
+        const pts = (
+          step.pathPoints && step.pathPoints.length >= 2
+            ? step.pathPoints
+            : getDefaultMotionPathPoints(step.effect as MotionPathEffect)
+        ).map((p) => ({ x: p.x, y: p.y }));
+        const endPt = pts[pts.length - 1];
+        const ex = center.cx + curDx + endPt.x;
+        const ey = center.cy + curDy + endPt.y;
+
+        if (Math.hypot(docPt.x - ex, docPt.y - ey) <= endpointThresh) {
+          return {
+            objectId: obj.id,
+            initialObject: JSON.parse(JSON.stringify(obj)) as CanvasObject,
+            stepId: step.id,
+            pointIndex: pts.length - 1,
+            baseOffset: { x: curDx, y: curDy },
+            initialPoints: pts,
+            isEndpoint: true,
+            startCenter: { x: center.cx, y: center.cy },
+            effect: step.effect as MotionPathEffect,
+            currentUpdatedObj: null as CanvasObject | null,
+          };
+        }
+
+        if (obj.id === this.selectedObjectId && pts.length >= 3) {
+          for (let wi = 1; wi < pts.length - 1; wi++) {
+            const wx = center.cx + curDx + pts[wi].x;
+            const wy = center.cy + curDy + pts[wi].y;
+            if (Math.hypot(docPt.x - wx, docPt.y - wy) <= waypointThresh) {
+              return {
+                objectId: obj.id,
+                initialObject: JSON.parse(JSON.stringify(obj)) as CanvasObject,
+                stepId: step.id,
+                pointIndex: wi,
+                baseOffset: { x: curDx, y: curDy },
+                initialPoints: pts,
+                isEndpoint: false,
+                startCenter: { x: center.cx, y: center.cy },
+                effect: step.effect as MotionPathEffect,
+                currentUpdatedObj: null as CanvasObject | null,
+              };
+            }
+          }
+        }
+
+        curDx += endPt.x;
+        curDy += endPt.y;
+      }
+    }
+    return null;
+  }
+
+  private applyMotionPathHandleDrag(docPt: Point): void {
+    const drag = this.draggingMotionPathHandle;
+    if (!drag) return;
+
+    const newRel: Point = {
+      x: Math.round(docPt.x - (drag.startCenter.x + drag.baseOffset.x)),
+      y: Math.round(docPt.y - (drag.startCenter.y + drag.baseOffset.y)),
+    };
+
+    let nextPoints: Point[];
+    const initPts = drag.initialPoints;
+    const oldEnd = initPts[initPts.length - 1];
+    const oldLen = Math.hypot(oldEnd.x, oldEnd.y);
+    const newLen = Math.hypot(newRel.x, newRel.y);
+
+    if (
+      drag.isEndpoint &&
+      initPts.length >= 3 &&
+      (drag.effect === 'move-arc' || drag.effect === 'move-wave') &&
+      oldLen > 5 &&
+      newLen > 5
+    ) {
+      // Scale & rotate preset arc/wave control points smoothly to match the new endpoint
+      const scale = newLen / oldLen;
+      const oldAng = Math.atan2(oldEnd.y, oldEnd.x);
+      const newAng = Math.atan2(newRel.y, newRel.x);
+      const dAng = newAng - oldAng;
+      const cosA = Math.cos(dAng);
+      const sinA = Math.sin(dAng);
+      nextPoints = initPts.map((pt, idx) => {
+        if (idx === 0) return { x: 0, y: 0 };
+        if (idx === initPts.length - 1) return newRel;
+        const rx = pt.x * cosA - pt.y * sinA;
+        const ry = pt.x * sinA + pt.y * cosA;
+        return { x: Math.round(rx * scale), y: Math.round(ry * scale) };
+      });
+    } else {
+      nextPoints = initPts.map((pt, idx) => (idx === drag.pointIndex ? newRel : { ...pt }));
+    }
+
+    const updatedObj = JSON.parse(JSON.stringify(drag.initialObject)) as CanvasObject;
+    if (Array.isArray(updatedObj.animations)) {
+      updatedObj.animations = updatedObj.animations.map((st) =>
+        st.id === drag.stepId ? { ...st, pathPoints: nextPoints } : st
+      );
+    }
+
+    drag.currentUpdatedObj = updatedObj;
+    const idx = this.committedObjects.findIndex((o) => o.id === updatedObj.id);
+    if (idx >= 0) {
+      this.committedObjects[idx] = updatedObj;
+    }
+    this.redrawCommitted(this.committedObjects);
+    this.renderActiveLayer();
+  }
+
+  private ensureAnimationScratchCanvas(): CanvasRenderingContext2D | null {
+    if (typeof document === 'undefined') return null;
+    const w = this.committedCanvas.width;
+    const h = this.committedCanvas.height;
+    if (!this.animationScratchCanvas) {
+      this.animationScratchCanvas = document.createElement('canvas');
+      this.animationScratchCtx = this.animationScratchCanvas.getContext('2d');
+    }
+    if (this.animationScratchCanvas.width !== w || this.animationScratchCanvas.height !== h) {
+      this.animationScratchCanvas.width = w;
+      this.animationScratchCanvas.height = h;
+    }
+    return this.animationScratchCtx;
+  }
+
+  private applyRuntimeSpatialTransform(
+    ctx: CanvasRenderingContext2D,
+    obj: CanvasObject,
+    anim: ElementRuntimeTransform
+  ): void {
+    const s = this.zoom * this.devicePixelRatio;
+    const { cx, cy } = getObjectCenterAndSize(obj);
+    const screenCx = (cx + this.panX) * s;
+    const screenCy = (cy + this.panY) * s;
+    ctx.translate(screenCx + anim.dx * s, screenCy + anim.dy * s);
+    if (anim.rotationDeg) {
+      ctx.rotate((anim.rotationDeg * Math.PI) / 180);
+    }
+    if (anim.scale !== 1) {
+      ctx.scale(anim.scale, anim.scale);
+    }
+    ctx.translate(-screenCx, -screenCy);
+  }
+
+  private applyRuntimeClipRect(
+    ctx: CanvasRenderingContext2D,
+    obj: CanvasObject,
+    anim: ElementRuntimeTransform,
+    useTypewriterWipeFallback: boolean
+  ): void {
+    const clipLeft = anim.clipLeft ?? 0;
+    const clipRight =
+      anim.clipRight ?? (useTypewriterWipeFallback && anim.typewriterProgress !== undefined ? 1 - anim.typewriterProgress : 0);
+    const clipBottom = anim.clipBottom ?? 0;
+
+    if (clipLeft <= 0.001 && clipRight <= 0.001 && clipBottom <= 0.001) return;
+
+    const bbox = this.getObjectBoundingBox(obj);
+    const s = this.zoom * this.devicePixelRatio;
+    const pad = 6 * this.devicePixelRatio;
+    const bx = (bbox.x + this.panX) * s - pad;
+    const by = (bbox.y + this.panY) * s - pad;
+    const bw = Math.max(1, bbox.width * s + pad * 2);
+    const bh = Math.max(1, bbox.height * s + pad * 2);
+
+    const leftCut = bw * Math.max(0, Math.min(1, clipLeft));
+    const rightCut = bw * Math.max(0, Math.min(1, clipRight));
+    const bottomCut = bh * Math.max(0, Math.min(1, clipBottom));
+
+    const rx = bx + leftCut;
+    const rw = Math.max(0, bw - leftCut - rightCut);
+    const rh = Math.max(0, bh - bottomCut);
+
+    ctx.beginPath();
+    ctx.rect(rx, by, rw, rh);
+    ctx.clip();
+  }
+
+  private getTypewriterObjectIfApplicable(
+    obj: CanvasObject,
+    anim: ElementRuntimeTransform | undefined
+  ): { renderObj: CanvasObject; usedTextSlice: boolean } {
+    if (!anim || anim.typewriterProgress === undefined || anim.typewriterProgress >= 1 || obj.type !== 'text') {
+      return { renderObj: obj, usedTextSlice: false };
+    }
+    const t = obj as TextObject;
+    const mode = detectTextFormatMode(t.content, {
+      isHtml: t.isHtml,
+      isLatex: t.isLatex,
+      isMarkdown: t.isMarkdown,
+    });
+    if (mode.isHtml || mode.isLatex || mode.isMarkdown) {
+      return { renderObj: obj, usedTextSlice: false };
+    }
+    const totalLen = t.content.length;
+    const visibleCount = Math.max(0, Math.round(totalLen * anim.typewriterProgress));
+    const sliced = t.content.slice(0, visibleCount);
+    const caret = visibleCount > 0 && visibleCount < totalLen ? '▎' : '';
+    return {
+      renderObj: { ...t, content: `${sliced}${caret}` },
+      usedTextSlice: true,
+    };
+  }
+
+  private renderObjectWithRuntimeTransform(
+    ctx: CanvasRenderingContext2D,
+    obj: CanvasObject,
+    anim: ElementRuntimeTransform | undefined,
+    layerAlpha: number
+  ): void {
+    const effectiveAlpha = Math.max(0, Math.min(1, layerAlpha * (anim ? anim.opacity : 1)));
+    const { renderObj, usedTextSlice } = this.getTypewriterObjectIfApplicable(obj, anim);
+    const hasSpatial = Boolean(
+      anim && (anim.dx !== 0 || anim.dy !== 0 || anim.scale !== 1 || anim.rotationDeg !== 0)
+    );
+    const hasClip = Boolean(
+      anim &&
+        ((anim.clipLeft ?? 0) > 0.001 ||
+          (anim.clipRight ?? 0) > 0.001 ||
+          (anim.clipBottom ?? 0) > 0.001 ||
+          (!usedTextSlice && anim.typewriterProgress !== undefined && anim.typewriterProgress < 1))
+    );
+
+    if (effectiveAlpha < 0.999) {
+      const scratchCtx = this.ensureAnimationScratchCanvas();
+      if (scratchCtx && this.animationScratchCanvas) {
+        scratchCtx.clearRect(0, 0, this.animationScratchCanvas.width, this.animationScratchCanvas.height);
+        scratchCtx.save();
+        if (anim && hasSpatial) {
+          this.applyRuntimeSpatialTransform(scratchCtx, obj, anim);
+        }
+        if (anim && hasClip) {
+          this.applyRuntimeClipRect(scratchCtx, obj, anim, !usedTextSlice);
+        }
+        this.renderObject(scratchCtx, renderObj);
+        scratchCtx.restore();
+
+        ctx.save();
+        ctx.globalAlpha = effectiveAlpha;
+        ctx.drawImage(this.animationScratchCanvas, 0, 0);
+        ctx.restore();
+        return;
+      }
+    }
+
+    if ((hasSpatial || hasClip || usedTextSlice) && anim) {
+      ctx.save();
+      if (hasSpatial) {
+        this.applyRuntimeSpatialTransform(ctx, obj, anim);
+      }
+      if (hasClip) {
+        this.applyRuntimeClipRect(ctx, obj, anim, !usedTextSlice);
+      }
+      this.renderObject(ctx, renderObj);
+      ctx.restore();
+      return;
+    }
+
+    this.renderObject(ctx, renderObj);
+  }
+
+  private drawEditModeAnimationBadges(
+    ctx: CanvasRenderingContext2D,
+    obj: CanvasObject,
+    anim: ElementRuntimeTransform | undefined
+  ): void {
+    const steps = obj.animations;
+    if (!steps || steps.length === 0) return;
+
+    const bbox = this.getObjectBoundingBox(obj);
+    const s = this.zoom * this.devicePixelRatio;
+    const dpr = this.devicePixelRatio;
+    const dx = anim ? anim.dx : 0;
+    const dy = anim ? anim.dy : 0;
+    const baseX = (bbox.x + dx + this.panX) * s;
+    const baseY = (bbox.y + dy + this.panY) * s;
+
+    const sortedOrders = [...steps]
+      .sort((a, b) => a.order - b.order)
+      .map((st) => Math.max(1, Math.round(st.order || 1)));
+
+    const uniqueOrders = Array.from(new Set(sortedOrders)).slice(0, 3);
+    const badgeH = 18 * dpr;
+    const fontSize = Math.round(11 * dpr);
+    let offsetX = 0;
+
+    ctx.save();
+    ctx.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (const ord of uniqueOrders) {
+      const label = String(ord);
+      const badgeW = Math.max(18 * dpr, ctx.measureText(label).width + 10 * dpr);
+      const bx = baseX + offsetX;
+      const by = Math.max(4 * dpr, baseY - badgeH - 4 * dpr);
+
+      ctx.fillStyle = anim?.isAuthoringGhost ? 'rgba(56, 189, 248, 0.72)' : 'rgba(14, 165, 233, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, badgeW, badgeH, 9 * dpr);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, bx + badgeW / 2, by + badgeH / 2 + 0.5 * dpr);
+
+      offsetX += badgeW + 4 * dpr;
+    }
+    ctx.restore();
   }
 
   private updateSelectionOutlineIfActive(): void {
@@ -3591,8 +4280,11 @@ export class DrawingEngine {
       } else {
         const selected = this.committedObjects.find((o) => o.id === this.selectedObjectId);
         if (selected) {
+          const anim = this.runtimeAnimationTransforms.get(selected.id);
           this.clearActiveCanvas();
-          this.drawSelectionOutline(this.activeCtx, this.getObjectBoundingBox(selected), selected);
+          if (!anim || (anim.visible && anim.opacity > 0.005)) {
+            this.drawSelectionOutline(this.activeCtx, this.getObjectBoundingBox(selected), selected);
+          }
         }
       }
     }
@@ -4459,6 +5151,15 @@ export class DrawingEngine {
       ctx.fill();
     }
 
+    // Respect global TextObject opacity during transitions / Morph
+    if (text.opacity !== undefined && text.opacity < 1) {
+      ctx.globalAlpha *= text.opacity;
+    }
+
+    const morphRaster = (text as any).__morphRaster as
+      | { id: string; width: number; height: number; fontSize: number; color: string }
+      | undefined;
+
     const mode = detectTextFormatMode(text.content, {
       isHtml: text.isHtml,
       isLatex: text.isLatex,
@@ -4467,23 +5168,29 @@ export class DrawingEngine {
 
     // 1. Render Custom HTML/CSS with crisp SVG ForeignObject rendering
     if (mode.isHtml) {
-      const fontSize = text.fontSize || 24;
+      const fontSize = morphRaster?.fontSize || text.fontSize || 24;
       const fontFamily = text.fontFamily || 'Inter, system-ui, -apple-system, sans-serif';
-      const availableMaxW = Math.max(3840, (text.width || 800) * 1.2);
-      const measured = measureHtmlSize(text.content, fontSize, fontFamily, availableMaxW);
-      const targetW = text.width || Math.max(1200, measured.width);
-      const targetH = text.height || Math.max(48, measured.height);
+      let cacheW = morphRaster?.width || text.width;
+      let cacheH = morphRaster?.height || text.height;
+      if (!cacheW || !cacheH) {
+        const availableMaxW = Math.max(3840, ((morphRaster?.width || text.width || 800)) * 1.2);
+        const measured = measureHtmlSize(text.content, fontSize, fontFamily, availableMaxW);
+        cacheW = cacheW || Math.max(1200, measured.width);
+        cacheH = cacheH || Math.max(48, measured.height);
+      }
+      const targetW = text.width || cacheW;
+      const targetH = text.height || cacheH;
       const drawTw = targetW * s;
       const drawTh = targetH * s;
 
       const img = getCachedHtmlImage(
-        text.id,
+        morphRaster?.id || text.id,
         text.content,
-        text.color || '#ffffff',
+        morphRaster?.color || text.color || '#ffffff',
         fontSize,
         fontFamily,
-        targetW,
-        targetH,
+        cacheW,
+        cacheH,
         () => {
           this.requestActiveRender();
           this.requestCommittedRender();
@@ -4508,23 +5215,36 @@ export class DrawingEngine {
 
     // 2. Render Pure LaTeX Mathematical Formulas (standalone formulas without English prose)
     if (mode.isLatex) {
-      const fontSize = text.fontSize || 36;
-      const measured = measureLatexSize(text.content, fontSize);
-      const targetW = text.width || Math.round(measured.width);
-      const targetH = text.height || Math.round(measured.height);
+      const fontSize = morphRaster?.fontSize || text.fontSize || 36;
+      let cacheW = morphRaster?.width || text.width;
+      let cacheH = morphRaster?.height || text.height;
+      if (!cacheW || !cacheH) {
+        const measured = measureLatexSize(text.content, fontSize);
+        cacheW = cacheW || Math.round(measured.width);
+        cacheH = cacheH || Math.round(measured.height);
+      }
+      const targetW = text.width || cacheW;
+      const targetH = text.height || cacheH;
       const drawTw = targetW * s;
       const drawTh = targetH * s;
 
       const img = getCachedLatexImage(
-        text.id,
+        morphRaster?.id || text.id,
         text.content,
-        text.color || '#ffffff',
+        morphRaster?.color || text.color || '#ffffff',
         fontSize,
-        targetW,
-        targetH,
+        cacheW,
+        cacheH,
         () => {
           this.requestActiveRender();
           this.requestCommittedRender();
+        },
+        {
+          fontWeight: text.fontWeight,
+          fontStyle: text.fontStyle,
+          textDecoration: text.textDecoration,
+          textAlign: text.textAlign || 'center',
+          lineHeight: text.lineHeight || 1.35,
         }
       );
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -4538,7 +5258,13 @@ export class DrawingEngine {
           finalW = drawTh * imgAspect;
         }
 
-        const drawX = x + Math.max(0, (drawTw - finalW) / 2);
+        const align = text.textAlign || 'center';
+        const drawX =
+          align === 'left'
+            ? x
+            : align === 'right'
+            ? x + Math.max(0, drawTw - finalW)
+            : x + Math.max(0, (drawTw - finalW) / 2);
         const drawY = y + Math.max(0, (drawTh - finalH) / 2);
 
         ctx.drawImage(img, drawX, drawY, finalW, finalH);
@@ -4557,29 +5283,48 @@ export class DrawingEngine {
 
     // 3. Render Markdown + mixed KaTeX formulas with high-fidelity vector rendering
     if (mode.isMarkdown) {
-      const fontSize = text.fontSize || 36;
+      const fontSize = morphRaster?.fontSize || text.fontSize || 36;
       const fontFamily = text.fontFamily || 'Inter, -apple-system, sans-serif';
-      const availableMaxW = Math.max(3840, (text.width || 800) * 1.2);
-      const measured = measureMarkdownSize(text.content, fontSize, fontFamily, availableMaxW, text.lineHeight || 1.45, text.textAlign || 'left');
-      const targetW = text.width || measured.width;
-      const targetH = text.height || measured.height;
+      let cacheW = morphRaster?.width || text.width;
+      let cacheH = morphRaster?.height || text.height;
+      if (!cacheW || !cacheH) {
+        const availableMaxW = Math.max(3840, (morphRaster?.width || text.width || 800) * 1.2);
+        const measured = measureMarkdownSize(
+          text.content,
+          fontSize,
+          fontFamily,
+          availableMaxW,
+          text.lineHeight || 1.45,
+          text.textAlign || 'left',
+          { fontWeight: text.fontWeight, fontStyle: text.fontStyle, textDecoration: text.textDecoration }
+        );
+        cacheW = cacheW || measured.width;
+        cacheH = cacheH || measured.height;
+      }
+      const targetW = text.width || cacheW;
+      const targetH = text.height || cacheH;
       const drawTw = targetW * s;
       const drawTh = targetH * s;
 
       const img = getCachedMarkdownImage(
-        text.id,
+        morphRaster?.id || text.id,
         text.content,
-        text.color || '#ffffff',
+        morphRaster?.color || text.color || '#ffffff',
         fontSize,
         fontFamily,
-        targetW,
-        targetH,
+        cacheW,
+        cacheH,
         () => {
           this.requestActiveRender();
           this.requestCommittedRender();
         },
         text.textAlign || 'left',
-        text.lineHeight || 1.45
+        text.lineHeight || 1.45,
+        {
+          fontWeight: text.fontWeight,
+          fontStyle: text.fontStyle,
+          textDecoration: text.textDecoration,
+        }
       );
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
         ctx.drawImage(img, x, y, drawTw, drawTh);
@@ -5655,6 +6400,41 @@ export class DrawingEngine {
     this.layers = layers;
     this.layersMap = new Map(layers.map((l) => [l.id, l]));
     this.redrawCommitted(this.committedObjects);
+  }
+
+  setAnimationState(transforms: Map<string, ElementRuntimeTransform>, isPresentationMode: boolean): void {
+    this.runtimeAnimationTransforms = transforms;
+    this.isPresentationMode = isPresentationMode;
+    this.redrawCommitted(this.committedObjects, undefined, undefined, true);
+  }
+
+  setPresentationMode(isPresentationMode: boolean): void {
+    if (this.isPresentationMode === isPresentationMode) return;
+    this.isPresentationMode = isPresentationMode;
+    this.redrawCommitted(this.committedObjects, undefined, undefined, true);
+  }
+
+  startMotionPathDrawing(
+    obj: CanvasObject,
+    baseOffset: Point,
+    onComplete: (relPoints: Point[]) => void
+  ): void {
+    const center = getObjectCenterAndSize(obj);
+    this.customMotionPathSession = {
+      objectId: obj.id,
+      startCenter: { x: center.cx + baseOffset.x, y: center.cy + baseOffset.y },
+      points: [],
+      onComplete,
+    };
+    this.activeCanvas.style.cursor = 'crosshair';
+    this.requestActiveRender();
+  }
+
+  cancelMotionPathDrawing(): void {
+    if (!this.customMotionPathSession) return;
+    this.customMotionPathSession = null;
+    this.updateToolCursor();
+    this.clearActiveCanvas();
   }
 
   docToScreenPoint(pt: Point): Point {

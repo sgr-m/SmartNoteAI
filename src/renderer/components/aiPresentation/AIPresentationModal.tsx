@@ -1406,6 +1406,11 @@ export function AIPresentationModal({
                         )}
                       </>
                     )}
+                    {selectedProvider !== 'openai' && selectedProvider !== 'gemini' && selectedProvider !== 'ollama' && (
+                      <option value={selectedModel}>
+                        {selectedModel} ({selectedProvider.toUpperCase()})
+                      </option>
+                    )}
                   </select>
                 </div>
 

@@ -44,21 +44,21 @@
 
 .bottom-smartboard-dock-container {
   position: absolute;
-  bottom: 10px;
-  left: 12px;
-  right: 12px;
-  height: 52px;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 46px;
   background: transparent;
   border-top: none;
   box-shadow: none;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   padding: 0;
+  margin: 0;
   z-index: 2500;
   user-select: none;
   pointer-events: none;
-  margin-bottom: 0;
 }
 
 .dock-pill-divider {
@@ -69,24 +69,31 @@
   flex-shrink: 0;
 }
 
-/* ─── Left Island (Style 2: Liquid Floating Dock) ─────────────────────────── */
+/* ─── Left Island (Style 2: Liquid Dock Flush to Bottom/Left) ────────────── */
 .dock-left-island {
   display: flex;
   align-items: center;
   gap: 5px;
   pointer-events: auto;
-  background: rgba(20, 26, 38, 0.78);
+  background: rgba(20, 26, 38, 0.82);
   backdrop-filter: blur(26px) saturate(160%);
   -webkit-backdrop-filter: blur(26px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 12px 32px rgba(0, 0, 0, 0.45);
-  padding: 5px 8px;
+  border-left: none;
+  border-bottom: none;
+  border-radius: 0 20px 0 0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 -4px 24px rgba(0, 0, 0, 0.4);
+  padding: 4px 8px 4px 6px;
+  margin: 0;
 }
 
 .dock-left-island.dock-swapped-right {
   margin-left: auto;
   margin-right: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  border-right: none;
+  border-radius: 20px 0 0 0;
+  padding: 4px 6px 4px 8px;
 }
 
 .dock-icon-btn {
@@ -226,23 +233,477 @@
   border-radius: 2px;
 }
 
-/* ─── Center Island (Style 2: Liquid Floating Dock) ──────────────────────── */
+/* ─── Center Island (Style 2: Liquid Dock Flush to Bottom) ────────────────── */
 .dock-center-island {
   position: absolute;
   left: 50%;
+  bottom: 0;
   transform: translateX(-50%);
-  background: rgba(20, 26, 38, 0.78);
+  background: rgba(20, 26, 38, 0.82);
   backdrop-filter: blur(26px) saturate(160%);
   -webkit-backdrop-filter: blur(26px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 12px 32px rgba(0, 0, 0, 0.45);
+  border-bottom: none;
+  border-radius: 20px 20px 0 0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 -4px 24px rgba(0, 0, 0, 0.4);
   display: flex;
   align-items: center;
-  padding: 5px 8px;
+  padding: 4px 8px;
   gap: 5px;
+  margin: 0;
   pointer-events: auto;
   z-index: 2600;
+}
+
+/* ─── Translucent Animation Stepper Capsule (< 0/N >) ────────────────────── */
+.dock-anim-stepper-capsule {
+  position: absolute;
+  left: calc(100% + 10px);
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  background: rgba(20, 26, 38, 0.72);
+  backdrop-filter: blur(26px) saturate(160%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: none;
+  border-radius: 20px 20px 0 0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 -4px 24px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  z-index: 2600;
+}
+
+.dock-anim-step-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(248, 250, 252, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dock-anim-step-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.dock-anim-step-btn.forward.has-next:not(:disabled) {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+}
+
+.dock-anim-step-btn.forward.has-next:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.36);
+  color: #ffffff;
+}
+
+.dock-anim-step-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.dock-anim-step-counter {
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.94);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 0 7px;
+  height: 34px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.dock-anim-step-counter:hover,
+.dock-anim-step-counter.open {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+}
+
+/* ─── Animation Sequence Drag-Reorder Flyout ─────────────────────────────── */
+.anim-sequence-flyout {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 312px;
+  max-height: 390px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.14), 0 16px 40px rgba(0, 0, 0, 0.55);
+  padding: 10px;
+  color: #f8fafc;
+  z-index: 2800;
+}
+
+.anim-seq-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.anim-seq-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.anim-seq-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #38bdf8;
+}
+
+.anim-seq-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.anim-seq-mini-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.anim-seq-mini-btn:hover {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+}
+
+.anim-seq-close-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.anim-seq-close-btn:hover {
+  background: rgba(239, 68, 68, 0.24);
+  color: #ffffff;
+}
+
+.anim-seq-hint {
+  font-size: 10.5px;
+  color: #94a3b8;
+  padding: 5px 2px;
+}
+
+.anim-seq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-y: auto;
+  max-height: 240px;
+  padding-right: 2px;
+}
+
+.anim-seq-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: grab;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.anim-seq-row:hover {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.anim-seq-row.playing {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: #38bdf8;
+}
+
+.anim-seq-row.dragging {
+  opacity: 0.45;
+}
+
+.anim-seq-row.drag-over {
+  border-color: #38bdf8;
+  box-shadow: inset 0 2px 0 #38bdf8;
+}
+
+.anim-seq-grip {
+  color: #64748b;
+  font-size: 12px;
+  letter-spacing: -1px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.anim-seq-order-badge {
+  min-width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #0ea5e9;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.anim-seq-effect-icon {
+  font-size: 13px;
+  width: 18px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.anim-seq-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.anim-seq-effect-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.anim-seq-cat-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+.anim-seq-cat-tag.exit {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
+}
+
+.anim-seq-cat-tag.motion {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+}
+
+.anim-seq-speed-bar {
+  margin-top: 7px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.anim-seq-speed-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.anim-seq-speed-top strong {
+  color: #38bdf8;
+}
+
+.anim-seq-replay-btn {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.anim-seq-replay-btn:hover {
+  background: rgba(56, 189, 248, 0.32);
+  color: #ffffff;
+}
+
+.anim-seq-speed-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.anim-speed-end {
+  font-size: 10px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.anim-seq-speed-slider {
+  flex: 1;
+  accent-color: #38bdf8;
+  cursor: pointer;
+  height: 4px;
+}
+
+.anim-seq-obj-label {
+  font-size: 10.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.anim-seq-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.anim-seq-move-btn,
+.anim-seq-del-btn {
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.anim-seq-move-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.25);
+  color: #ffffff;
+}
+
+.anim-seq-move-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.anim-seq-del-btn:hover {
+  background: rgba(239, 68, 68, 0.26);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #ffffff;
+}
+
+.anim-seq-footer {
+  display: flex;
+  gap: 6px;
+  padding-top: 7px;
+  margin-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.anim-seq-footer-btn {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.anim-seq-footer-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.anim-seq-footer-btn.danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+.anim-seq-footer-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.26);
+  color: #ffffff;
+}
+
+@media screen and (max-width: 1400px), screen and (max-height: 800px) {
+  .dock-anim-stepper-capsule {
+    left: calc(100% + 6px);
+    padding: 3px 6px;
+    gap: 3px;
+  }
+  .dock-anim-step-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .dock-anim-step-counter {
+    font-size: 11px;
+    padding: 0 5px;
+    height: 32px;
+  }
+}
+
+[data-toolbar-scale="compact"] .dock-anim-stepper-capsule {
+  left: calc(100% + 6px);
+  padding: 3px 6px;
+  gap: 3px;
+}
+[data-toolbar-scale="compact"] .dock-anim-step-btn {
+  width: 36px;
+  height: 36px;
+}
+[data-toolbar-scale="compact"] .dock-anim-step-counter {
+  font-size: 11px;
+  padding: 0 5px;
+  height: 32px;
 }
 
 .dock-button-wrapper {
@@ -603,24 +1064,31 @@
   margin-left: 5px;
 }
 
-/* ─── Right Island (Style 2: Liquid Floating Page Navigation) ────────────── */
+/* ─── Right Island (Style 2: Liquid Page Navigation Flush to Bottom/Right) ── */
 .dock-right-island {
   display: flex;
   align-items: center;
   gap: 5px;
   pointer-events: auto;
-  background: rgba(20, 26, 38, 0.78);
+  background: rgba(20, 26, 38, 0.82);
   backdrop-filter: blur(26px) saturate(160%);
   -webkit-backdrop-filter: blur(26px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 12px 32px rgba(0, 0, 0, 0.45);
-  padding: 5px 8px;
+  border-right: none;
+  border-bottom: none;
+  border-radius: 20px 0 0 0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 -4px 24px rgba(0, 0, 0, 0.4);
+  padding: 4px 6px 4px 8px;
+  margin: 0;
 }
 
 .dock-right-island.dock-swapped-left {
   margin-left: 0;
   margin-right: auto;
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: none;
+  border-radius: 0 20px 0 0;
+  padding: 4px 8px 4px 6px;
 }
 
 /* Add Page Button (+) */
@@ -711,19 +1179,19 @@
 /* ─── Compact / 1366x768 Display Responsiveness ────────────────────────────── */
 @media screen and (max-width: 1400px), screen and (max-height: 800px) {
   .bottom-smartboard-dock-container {
-    height: 44px;
-    bottom: 8px;
-    left: 10px;
-    right: 10px;
+    height: 40px;
+    bottom: 0;
+    left: 0;
+    right: 0;
   }
   .dock-left-island,
   .dock-right-island {
     gap: 3px;
-    padding: 4px 7px;
-    max-width: calc(50vw - 170px);
+    padding: 3px 6px;
+    max-width: calc(50vw - 160px);
   }
   .dock-center-island {
-    padding: 4px 7px;
+    padding: 3px 6px;
     gap: 3px;
   }
   .dock-add-page-btn {
@@ -744,19 +1212,19 @@
 }
 
 [data-toolbar-scale="compact"] .bottom-smartboard-dock-container {
-  height: 44px;
-  bottom: 8px;
-  left: 10px;
-  right: 10px;
+  height: 40px;
+  bottom: 0;
+  left: 0;
+  right: 0;
 }
 [data-toolbar-scale="compact"] .dock-left-island,
 [data-toolbar-scale="compact"] .dock-right-island {
   gap: 3px;
-  padding: 4px 7px;
-  max-width: calc(50vw - 170px);
+  padding: 3px 6px;
+  max-width: calc(50vw - 160px);
 }
 [data-toolbar-scale="compact"] .dock-center-island {
-  padding: 4px 7px;
+  padding: 3px 6px;
   gap: 3px;
 }
 [data-toolbar-scale="compact"] .dock-add-page-btn {

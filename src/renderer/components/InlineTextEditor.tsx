@@ -183,9 +183,95 @@ export function InlineTextEditor({
   const sidebarDragStartRef = useRef({ pointerX: 0, pointerY: 0, startX: 0, startY: 0 });
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const lastSelectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
   const editorBoxRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const colorPickerInputRef = useRef<HTMLInputElement>(null);
+
+  const syncTextareaSelection = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    lastSelectionRef.current = {
+      start: el.selectionStart ?? 0,
+      end: el.selectionEnd ?? 0,
+    };
+  }, []);
+
+  /**
+   * Applies Bold, Italic, Underline, or Ink Color to ONLY the selected substring
+   * in Plain / MD / LaTeX mode. Returns false if no text is selected (or in HTML mode).
+   */
+  const applySelectionFormatting = useCallback(
+    (action: 'bold' | 'italic' | 'underline' | 'color', colorHex?: string): boolean => {
+      if (isHtmlMode) return false;
+      const el = textareaRef.current;
+      let start = el?.selectionStart ?? lastSelectionRef.current.start;
+      let end = el?.selectionEnd ?? lastSelectionRef.current.end;
+      if (start === end && lastSelectionRef.current.end > lastSelectionRef.current.start) {
+        start = lastSelectionRef.current.start;
+        end = lastSelectionRef.current.end;
+      }
+      if (start >= end || end > content.length) return false;
+
+      const selected = content.slice(start, end);
+      if (!selected) return false;
+
+      let replacement = selected;
+      if (isLatexMode) {
+        if (action === 'bold') {
+          const m = selected.match(/^\\textbf\{([\s\S]*)\}$/);
+          replacement = m ? m[1] : `\\textbf{${selected}}`;
+        } else if (action === 'italic') {
+          const m = selected.match(/^\\textit\{([\s\S]*)\}$/);
+          replacement = m ? m[1] : `\\textit{${selected}}`;
+        } else if (action === 'underline') {
+          const m = selected.match(/^\\underline\{([\s\S]*)\}$/);
+          replacement = m ? m[1] : `\\underline{${selected}}`;
+        } else if (action === 'color' && colorHex) {
+          const m = selected.match(/^\\textcolor\{[^}]+\}\{([\s\S]*)\}$/);
+          replacement = `\\textcolor{${colorHex}}{${m ? m[1] : selected}}`;
+        }
+      } else {
+        if (action === 'bold') {
+          replacement =
+            selected.startsWith('**') && selected.endsWith('**') && selected.length > 4
+              ? selected.slice(2, -2)
+              : `**${selected}**`;
+        } else if (action === 'italic') {
+          const isSingleItalic =
+            selected.startsWith('*') &&
+            selected.endsWith('*') &&
+            !selected.startsWith('**') &&
+            selected.length > 2;
+          replacement = isSingleItalic ? selected.slice(1, -1) : `*${selected}*`;
+        } else if (action === 'underline') {
+          replacement =
+            selected.startsWith('++') && selected.endsWith('++') && selected.length > 4
+              ? selected.slice(2, -2)
+              : `++${selected}++`;
+        } else if (action === 'color' && colorHex) {
+          const m = selected.match(/^\{color:[^}]+\}([\s\S]*)\{\/color\}$/);
+          replacement = `{color:${colorHex}}${m ? m[1] : selected}{/color}`;
+        }
+        if (!isMarkdownMode) {
+          setIsMarkdownMode(true);
+        }
+      }
+
+      const nextContent = content.slice(0, start) + replacement + content.slice(end);
+      setContent(nextContent);
+      const nextEnd = start + replacement.length;
+      lastSelectionRef.current = { start, end: nextEnd };
+      requestAnimationFrame(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          textareaRef.current.setSelectionRange(start, nextEnd);
+        }
+      });
+      return true;
+    },
+    [content, isHtmlMode, isLatexMode, isMarkdownMode]
+  );
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.electronAPI?.invoke) {
@@ -340,17 +426,45 @@ export function InlineTextEditor({
       estimatedWidth = Math.min(maxAvailableWidth, measured.width);
       estimatedHeight = measured.height;
     } else if (isLatex) {
-      const measured = measureLatexSize(normalizedContent, fontSize);
-      estimatedWidth = measured.width;
-      estimatedHeight = measured.height;
+      if (!isPureLatexFormula(normalizedContent)) {
+        const measured = measureMarkdownSize(
+          normalizedContent,
+          fontSize,
+          fontFamily,
+          maxAvailableWidth,
+          lineHeight,
+          textAlign,
+          { fontWeight, fontStyle, textDecoration }
+        );
+        estimatedWidth = Math.min(maxAvailableWidth, measured.width);
+        estimatedHeight = measured.height;
+      } else {
+        const measured = measureLatexSize(normalizedContent, fontSize);
+        estimatedWidth = measured.width;
+        estimatedHeight = measured.height;
+      }
+      if (textAlign !== 'left') {
+        estimatedWidth = Math.max(estimatedWidth, Math.min(maxAvailableWidth, 720));
+      }
     } else if (isMarkdown) {
-      const measured = measureMarkdownSize(normalizedContent, fontSize, fontFamily, maxAvailableWidth);
+      const measured = measureMarkdownSize(
+        normalizedContent,
+        fontSize,
+        fontFamily,
+        maxAvailableWidth,
+        lineHeight,
+        textAlign,
+        { fontWeight, fontStyle, textDecoration }
+      );
       estimatedWidth = Math.min(maxAvailableWidth, measured.width);
+      if (textAlign !== 'left') {
+        estimatedWidth = Math.max(estimatedWidth, Math.min(maxAvailableWidth, 720));
+      }
       estimatedHeight = measured.height;
     } else {
       const linesCount = normalizedContent.split('\n').length;
       estimatedWidth = maxAvailableWidth;
-      estimatedHeight = Math.max(48, fontSize * linesCount * 1.35 + 24);
+      estimatedHeight = Math.max(48, fontSize * linesCount * (lineHeight || 1.35) + 24);
     }
 
     onSave({
@@ -366,8 +480,14 @@ export function InlineTextEditor({
       textAlign,
       color,
       backgroundColor,
-      width: isLatex ? estimatedWidth : (initialText?.width || estimatedWidth),
-      height: isLatex ? estimatedHeight : (initialText?.height || estimatedHeight),
+      width: isHtml
+        ? initialText?.width || estimatedWidth
+        : isLatex
+        ? Math.max(initialText?.width || 0, estimatedWidth)
+        : textAlign !== 'left'
+        ? Math.max(initialText?.width || 0, estimatedWidth)
+        : estimatedWidth,
+      height: isHtml ? initialText?.height || estimatedHeight : estimatedHeight,
       lineHeight,
       opacity: 1,
       rotation: initialText?.rotation || 0,
@@ -465,10 +585,13 @@ export function InlineTextEditor({
     setColor(p.color);
     setBackgroundColor(p.backgroundColor);
     setFontFamily(p.fontFamily);
-    if (p.fontStyle) setFontStyle(p.fontStyle);
-    if (p.isLatex !== undefined) {
-      setIsLatexMode(p.isLatex);
+    setFontStyle(p.fontStyle ?? 'normal');
+    if (p.isLatex) {
+      setIsLatexMode(true);
+      setIsMarkdownMode(false);
       setIsHtmlMode(false);
+    } else if (!isHtmlMode) {
+      setIsLatexMode(false);
     }
     if (p.preset === 'formula' && !content.trim()) {
       setContent('ax^2 + bx + c = 0');
@@ -835,6 +958,9 @@ export function InlineTextEditor({
                 const val = e.target.value;
                 setContent(val);
               }}
+              onSelect={syncTextareaSelection}
+              onKeyUp={syncTextareaSelection}
+              onMouseUp={syncTextareaSelection}
               onKeyDown={handleKeyDown}
               style={{
                 fontFamily,
@@ -868,7 +994,15 @@ export function InlineTextEditor({
               </div>
               <div
                 className="latex-rendered-content"
-                style={{ color, fontSize: `${Math.max(16, fontSize * 1.1 * zoom)}px` }}
+                style={{
+                  color,
+                  fontSize: `${Math.max(16, fontSize * 1.1 * zoom)}px`,
+                  fontWeight,
+                  fontStyle,
+                  textDecoration,
+                  textAlign,
+                  lineHeight: `${lineHeight}`,
+                }}
                 dangerouslySetInnerHTML={{ __html: latexPreview.html }}
               />
               {latexPreview.error && (
@@ -929,7 +1063,11 @@ export function InlineTextEditor({
                   color,
                   fontFamily,
                   fontSize: `${fontSize * zoom}px`,
-                  lineHeight: '1.45',
+                  fontWeight,
+                  fontStyle,
+                  textDecoration,
+                  textAlign,
+                  lineHeight: `${lineHeight}`,
                 }}
                 dangerouslySetInnerHTML={{ __html: markdownToHtml(content) }}
               />
@@ -1231,31 +1369,40 @@ export function InlineTextEditor({
             <div className="typo-style-buttons">
               <button
                 className={`typo-icon-btn ${fontWeight >= 600 ? 'active' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  setFontWeight((prev) => (prev >= 600 ? 400 : 700));
-                  textareaRef.current?.focus();
+                  if (!applySelectionFormatting('bold')) {
+                    setFontWeight((prev) => (prev >= 600 ? 400 : 700));
+                    textareaRef.current?.focus();
+                  }
                 }}
-                title="Bold (Ctrl+B)"
+                title="Bold (applies to selected text, or whole box if none selected)"
               >
                 <b>B</b>
               </button>
               <button
                 className={`typo-icon-btn ${fontStyle === 'italic' ? 'active' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  setFontStyle((prev) => (prev === 'italic' ? 'normal' : 'italic'));
-                  textareaRef.current?.focus();
+                  if (!applySelectionFormatting('italic')) {
+                    setFontStyle((prev) => (prev === 'italic' ? 'normal' : 'italic'));
+                    textareaRef.current?.focus();
+                  }
                 }}
-                title="Italic (Ctrl+I)"
+                title="Italic (applies to selected text, or whole box if none selected)"
               >
                 <i>I</i>
               </button>
               <button
                 className={`typo-icon-btn ${textDecoration === 'underline' ? 'active' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  setTextDecoration((prev) => (prev === 'underline' ? 'none' : 'underline'));
-                  textareaRef.current?.focus();
+                  if (!applySelectionFormatting('underline')) {
+                    setTextDecoration((prev) => (prev === 'underline' ? 'none' : 'underline'));
+                    textareaRef.current?.focus();
+                  }
                 }}
-                title="Underline (Ctrl+U)"
+                title="Underline (applies to selected text, or whole box if none selected)"
               >
                 <u>U</u>
               </button>
@@ -1372,11 +1519,14 @@ export function InlineTextEditor({
                 key={c.val}
                 className={`typo-color-swatch ${color === c.val ? 'active' : ''}`}
                 style={{ backgroundColor: c.val }}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  setColor(c.val);
-                  textareaRef.current?.focus();
+                  if (!applySelectionFormatting('color', c.val)) {
+                    setColor(c.val);
+                    textareaRef.current?.focus();
+                  }
                 }}
-                title={c.label}
+                title={`${c.label} (applies to selected text, or whole box if none selected)`}
               />
             ))}
 
@@ -1385,6 +1535,10 @@ export function InlineTextEditor({
               <button
                 type="button"
                 className="custom-color-picker-trigger"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  syncTextareaSelection();
+                }}
                 onClick={() => colorPickerInputRef.current?.click()}
                 style={{
                   background: color,
@@ -1400,8 +1554,11 @@ export function InlineTextEditor({
                 className="hidden-color-input"
                 value={color.startsWith('#') && color.length === 7 ? color : '#ffffff'}
                 onChange={(e) => {
-                  setColor(e.target.value);
-                  textareaRef.current?.focus();
+                  const picked = e.target.value;
+                  if (!applySelectionFormatting('color', picked)) {
+                    setColor(picked);
+                    textareaRef.current?.focus();
+                  }
                 }}
               />
             </div>

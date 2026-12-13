@@ -537,6 +537,14 @@ export function measureLatexSize(
   }
 }
 
+export interface LatexStyleOptions {
+  fontWeight?: number | string;
+  fontStyle?: string;
+  textDecoration?: string;
+  textAlign?: 'left' | 'center' | 'right';
+  lineHeight?: number;
+}
+
 /**
  * Generate an SVG Data URL containing KaTeX rendered HTML for 2D Canvas drawing
  */
@@ -545,20 +553,49 @@ export function latexToSvgDataUrl(
   color: string,
   fontSize: number,
   width: number,
-  height: number
+  height: number,
+  styleOpts?: LatexStyleOptions
 ): string {
+  const fw = styleOpts?.fontWeight ?? 400;
+  const fs = styleOpts?.fontStyle ?? 'normal';
+  const td = styleOpts?.textDecoration ?? 'none';
+  const align = styleOpts?.textAlign ?? 'center';
+  const lh = styleOpts?.lineHeight ?? 1.35;
+
   // If the text has prose or mixed markdown, use markdownToSvgDataUrl to avoid KaTeX error SVGs
   if (!isPureLatexFormula(rawText) && (rawText.includes('$') || isMarkdownSyntax(rawText) || /\b[a-zA-Z]{3,}\b/.test(rawText))) {
-    return markdownToSvgDataUrl(rawText, color, fontSize, 'Inter, -apple-system, sans-serif', width, height);
+    return markdownToSvgDataUrl(
+      rawText,
+      color,
+      fontSize,
+      'Inter, -apple-system, sans-serif',
+      width,
+      height,
+      align,
+      lh,
+      { fontWeight: fw, fontStyle: fs, textDecoration: td }
+    );
   }
 
   const { html, success } = renderLatexHtml(rawText, true);
   if (!success && !html) {
-    return markdownToSvgDataUrl(rawText, color, fontSize, 'Inter, -apple-system, sans-serif', width, height);
+    return markdownToSvgDataUrl(
+      rawText,
+      color,
+      fontSize,
+      'Inter, -apple-system, sans-serif',
+      width,
+      height,
+      align,
+      lh,
+      { fontWeight: fw, fontStyle: fs, textDecoration: td }
+    );
   }
   // Ensure crisp dimensions that match the formula's true aspect ratio with snug, clean padding
   const w = Math.max(24, Math.round(width));
   const h = Math.max(20, Math.round(height));
+  const justify = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
+  const isBold = Number(fw) >= 600 || fw === 'bold';
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
     <style>
@@ -567,12 +604,15 @@ export function latexToSvgDataUrl(
       .katex-mathml { display: none !important; }
       .katex {
         font-family: KaTeX_Main, 'Cambria Math', 'Times New Roman', serif !important;
+        ${isBold ? 'font-weight: 700 !important;' : ''}
+        ${fs === 'italic' ? 'font-style: italic !important;' : ''}
+        ${td === 'underline' ? 'text-decoration: underline !important;' : ''}
       }
-      .katex-display { margin: 0 !important; padding: 0 !important; }
+      .katex-display { margin: 0 !important; padding: 0 !important; text-align: ${align} !important; }
       /* ]]> */
     </style>
     <foreignObject x="0" y="0" width="${w}" height="${h}">
-      <div xmlns="http://www.w3.org/1999/xhtml" style="color: ${color}; font-size: ${Math.round(fontSize)}px; font-family: KaTeX_Main, 'Cambria Math', 'Times New Roman', serif; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; box-sizing: border-box; overflow: visible; padding: 4px 6px;">
+      <div xmlns="http://www.w3.org/1999/xhtml" style="color: ${color}; font-size: ${Math.round(fontSize)}px; font-weight: ${fw}; font-style: ${fs}; text-decoration: ${td}; line-height: ${lh}; text-align: ${align}; font-family: KaTeX_Main, 'Cambria Math', 'Times New Roman', serif; display: flex; align-items: center; justify-content: ${justify}; width: 100%; height: 100%; box-sizing: border-box; overflow: visible; padding: 4px 6px;">
         ${html}
       </div>
     </foreignObject>
@@ -600,12 +640,18 @@ export function getCachedLatexImage(
   fontSize: number,
   width: number,
   height: number,
-  onLoadCallback?: () => void
+  onLoadCallback?: () => void,
+  styleOpts?: LatexStyleOptions
 ): HTMLImageElement | null {
   const cleanExpr = cleanLatexExpression(rawText);
   const roundedFont = Math.max(12, Math.round(fontSize));
-  // Stable cache key by formula text, color, and font size
-  const cacheKey = `${cleanExpr}_${color}_${roundedFont}`;
+  const fw = styleOpts?.fontWeight ?? 400;
+  const fs = styleOpts?.fontStyle ?? 'normal';
+  const td = styleOpts?.textDecoration ?? 'none';
+  const align = styleOpts?.textAlign ?? 'center';
+  const lh = styleOpts?.lineHeight ?? 1.35;
+  // Stable cache key by formula text, color, font size, and typography styles
+  const cacheKey = `${cleanExpr}_${color}_${roundedFont}_${fw}_${fs}_${td}_${align}_${lh}`;
   const existing = latexImageCache.get(cacheKey);
   if (existing && existing.complete && existing.naturalWidth > 0) {
     return existing;
@@ -623,7 +669,7 @@ export function getCachedLatexImage(
     const baseW = Math.max(220, Math.round(width * scale) + 80);
     const baseH = Math.max(100, Math.round(height * scale) + 40);
     const baseFont = Math.round(roundedFont * scale);
-    img.src = latexToSvgDataUrl(rawText, color, baseFont, baseW, baseH);
+    img.src = latexToSvgDataUrl(rawText, color, baseFont, baseW, baseH, styleOpts);
     img.onload = () => {
       onLoadCallback?.();
     };

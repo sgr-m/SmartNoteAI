@@ -6,7 +6,13 @@
 import React, { createContext, useContext, useReducer, useRef, useCallback, useEffect } from 'react';
 import { documentReducer, initialDocumentState, DocumentState, DocumentAction, serializeLesson, deserializeLesson } from '../store/documentStore';
 import { CommandSystem } from '../engine/CommandSystem';
-import { StrokeStyle, ToolId, CanvasObject, StrokeObject, ShapeObject, TextObject, ImageObject, GroupObject, Point, LessonDocument, PenType } from '../../shared/types';
+import { StrokeStyle, ToolId, CanvasObject, StrokeObject, ShapeObject, TextObject, ImageObject, GroupObject, Point, LessonDocument, LessonMeta, PenType, ElementAnimationStep } from '../../shared/types';
+import {
+  getPageAnimationSteps,
+  getSlideMaxAnimationStep,
+  hasLessonAnimations,
+  stripLessonAnimations,
+} from '../utils/elementAnimationEngine';
 import { ShapeStyle } from '../engine/DrawingEngine';
 import { createImageObject } from '../services/documentImportService';
 import { isTypingOrInputFocused } from '../utils/keyboardUtils';
@@ -163,6 +169,28 @@ interface AppContextValue {
   discardCrashRecoveryDraft: () => void;
   reducedMotion: boolean;
   setReducedMotion: (val: boolean) => void;
+
+  // Element Animations & Step Playback
+  slideAnimationStep: number;
+  totalSlideAnimationSteps: number;
+  activeAnimationTransition: { step: number; progress: number } | null;
+  setSlideAnimationStep: React.Dispatch<React.SetStateAction<number>>;
+  stepAnimationForward: () => void;
+  stepAnimationBackward: () => void;
+  resetSlideAnimationStep: () => void;
+  isPresentationMode: boolean;
+  setIsPresentationMode: (val: boolean) => void;
+  isAnimSequencePaneOpen: boolean;
+  setIsAnimSequencePaneOpen: (val: boolean) => void;
+  focusedAnimationTarget: { objectId: string; stepId: string; order: number } | null;
+  previewAnimationStep: (objectId: string, stepId: string, order: number) => void;
+  updateAnimationStepDuration: (objectId: string, stepId: string, durationMs: number) => void;
+  setObjectAnimations: (objectId: string, animations: ElementAnimationStep[]) => void;
+  reorderPageAnimationSteps: (orderedStepKeys: Array<{ objectId: string; stepId: string }>) => void;
+  removePageAnimationStep: (objectId: string, stepId: string) => void;
+  clearCurrentPageAnimations: () => void;
+  saveCleanLessonCopy: () => Promise<boolean>;
+  hasCleanBackupSnapshot: boolean;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -217,6 +245,347 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   }, [commandSystem]);
 
   const [reducedMotion, setReducedMotion] = React.useState<boolean>(false);
+  const [isPresentationMode, setIsPresentationMode] = React.useState<boolean>(false);
+  const [slideAnimationStep, setSlideAnimationStep] = React.useState<number>(0);
+  const [activeAnimationTransition, setActiveAnimationTransition] = React.useState<{ step: number; progress: number } | null>(null);
+  const [isAnimSequencePaneOpen, setIsAnimSequencePaneOpenRaw] = React.useState<boolean>(false);
+  const [focusedAnimationTarget, setFocusedAnimationTarget] = React.useState<{ objectId: string; stepId: string; order: number } | null>(null);
+  const [hasCleanBackupSnapshot, setHasCleanBackupSnapshot] = React.useState<boolean>(false);
+  const animPlaybackRafRef = useRef<number | null>(null);
+
+  const currentPageObj = docState.lesson.pages[docState.currentPageIndex];
+  const totalSlideAnimationSteps = React.useMemo(
+    () => getSlideMaxAnimationStep(currentPageObj),
+    [currentPageObj]
+  );
+
+  const cancelAnimationPlaybackRaf = useCallback(() => {
+    if (animPlaybackRafRef.current !== null) {
+      cancelAnimationFrame(animPlaybackRafRef.current);
+      animPlaybackRafRef.current = null;
+    }
+  }, []);
+
+  // Reset step counter cleanly whenever active slide changes
+  useEffect(() => {
+    cancelAnimationPlaybackRaf();
+    setSlideAnimationStep(0);
+    setActiveAnimationTransition(null);
+    setFocusedAnimationTarget(null);
+    setIsAnimSequencePaneOpenRaw(false);
+  }, [docState.currentPageIndex, cancelAnimationPlaybackRaf]);
+
+  const setIsAnimSequencePaneOpen = useCallback((open: boolean) => {
+    setIsAnimSequencePaneOpenRaw(open);
+    if (!open) {
+      setFocusedAnimationTarget(null);
+    }
+  }, []);
+
+  // Clamp step counter if steps are removed on the current page
+  useEffect(() => {
+    setSlideAnimationStep((prev) => (prev > totalSlideAnimationSteps ? totalSlideAnimationSteps : prev));
+  }, [totalSlideAnimationSteps]);
+
+  // Check if a clean snapshot exists for current lesson
+  useEffect(() => {
+    try {
+      const key = `smartboard_clean_backup_v1_${docState.lesson.meta.id}`;
+      setHasCleanBackupSnapshot(Boolean(localStorage.getItem(key)));
+    } catch {
+      setHasCleanBackupSnapshot(false);
+    }
+  }, [docState.lesson.meta.id]);
+
+  const persistLocalCleanBackup = useCallback((lesson: LessonDocument, sourcePath: string | null) => {
+    try {
+      const cleanLesson = stripLessonAnimations(lesson);
+      const key = `smartboard_clean_backup_v1_${lesson.meta.id}`;
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          lesson: cleanLesson,
+          timestamp: Date.now(),
+          sourcePath,
+        })
+      );
+      setHasCleanBackupSnapshot(true);
+    } catch {}
+  }, []);
+
+  const playStepTransitionRaf = useCallback(
+    (targetOrder: number, durationMsOverride?: number) => {
+      cancelAnimationPlaybackRaf();
+      const page = docState.lesson.pages[docState.currentPageIndex];
+      const pageSteps = getPageAnimationSteps(page).filter((s) => s.order === targetOrder);
+      const rawDuration =
+        durationMsOverride ??
+        (pageSteps.length > 0 ? Math.max(...pageSteps.map((s) => s.step.durationMs || 420)) : 420);
+      const durationMs = reducedMotion ? Math.min(80, rawDuration) : Math.max(40, rawDuration);
+      const startTime = performance.now();
+
+      setActiveAnimationTransition({ step: targetOrder, progress: 0 });
+      const tick = (now: number) => {
+        const elapsed = now - startTime;
+        const p = Math.min(1, elapsed / durationMs);
+        if (p < 1) {
+          setActiveAnimationTransition({ step: targetOrder, progress: p });
+          animPlaybackRafRef.current = requestAnimationFrame(tick);
+        } else {
+          animPlaybackRafRef.current = null;
+          setActiveAnimationTransition(null);
+        }
+      };
+      animPlaybackRafRef.current = requestAnimationFrame(tick);
+    },
+    [docState.lesson.pages, docState.currentPageIndex, reducedMotion, cancelAnimationPlaybackRaf]
+  );
+
+  const stepAnimationForward = useCallback(() => {
+    if (totalSlideAnimationSteps <= 0) return;
+    setFocusedAnimationTarget(null);
+    setSlideAnimationStep((prev) => {
+      const nextStep = Math.min(totalSlideAnimationSteps, prev + 1);
+      if (nextStep === prev) return prev;
+      playStepTransitionRaf(nextStep);
+      return nextStep;
+    });
+  }, [totalSlideAnimationSteps, playStepTransitionRaf]);
+
+  const stepAnimationBackward = useCallback(() => {
+    cancelAnimationPlaybackRaf();
+    setActiveAnimationTransition(null);
+    setFocusedAnimationTarget(null);
+    setSlideAnimationStep((prev) => Math.max(0, prev - 1));
+  }, [cancelAnimationPlaybackRaf]);
+
+  const resetSlideAnimationStep = useCallback(() => {
+    cancelAnimationPlaybackRaf();
+    setActiveAnimationTransition(null);
+    setFocusedAnimationTarget(null);
+    setSlideAnimationStep(0);
+  }, [cancelAnimationPlaybackRaf]);
+
+  const previewAnimationStep = useCallback(
+    (objectId: string, stepId: string, order: number) => {
+      const page = docState.lesson.pages[docState.currentPageIndex];
+      const targetStep = getPageAnimationSteps(page).find(
+        (s) => s.objectId === objectId && s.stepId === stepId
+      );
+      const targetOrder = targetStep ? targetStep.order : order;
+      setFocusedAnimationTarget({ objectId, stepId, order: targetOrder });
+      setSlideAnimationStep(targetOrder);
+      playStepTransitionRaf(targetOrder, targetStep?.step.durationMs);
+    },
+    [docState.lesson.pages, docState.currentPageIndex, playStepTransitionRaf]
+  );
+
+  const updateAnimationStepDuration = useCallback(
+    (objectId: string, stepId: string, durationMs: number) => {
+      const pageIndex = docState.currentPageIndex;
+      const obj = docState.lesson.pages[pageIndex]?.objects?.find((o) => o.id === objectId);
+      if (!obj || !Array.isArray(obj.animations)) return;
+      const clamped = Math.max(120, Math.min(3000, Math.round(durationMs)));
+      const nextAnims = obj.animations.map((s) =>
+        s.id === stepId ? { ...s, durationMs: clamped } : s
+      );
+      docDispatch({ type: 'SET_OBJECT_ANIMATIONS', pageIndex, objectId, animations: nextAnims });
+      setSelectedObject((sel) =>
+        sel && sel.id === objectId ? { ...sel, animations: nextAnims } : sel
+      );
+    },
+    [docState.currentPageIndex, docState.lesson.pages]
+  );
+
+  const setObjectAnimations = useCallback(
+    (objectId: string, animations: ElementAnimationStep[]) => {
+      const pageIndex = docState.currentPageIndex;
+      const obj = docState.lesson.pages[pageIndex]?.objects?.find((o) => o.id === objectId);
+      if (!obj) return;
+      const prevAnims = obj.animations ? JSON.parse(JSON.stringify(obj.animations)) : [];
+
+      // Ensure a clean backup without effects exists before first animation is stored
+      if (animations.length > 0) {
+        persistLocalCleanBackup(docState.lesson, docState.savedPath);
+      }
+
+      commandSystem.execute({
+        id: uuidv4(),
+        description: 'Update element animation',
+        execute() {
+          docDispatch({ type: 'SET_OBJECT_ANIMATIONS', pageIndex, objectId, animations });
+          setSelectedObject((sel) => (sel && sel.id === objectId ? { ...sel, animations: animations.length > 0 ? animations : undefined } : sel));
+        },
+        undo() {
+          docDispatch({ type: 'SET_OBJECT_ANIMATIONS', pageIndex, objectId, animations: prevAnims });
+          setSelectedObject((sel) => (sel && sel.id === objectId ? { ...sel, animations: prevAnims.length > 0 ? prevAnims : undefined } : sel));
+        },
+      });
+    },
+    [docState.currentPageIndex, docState.lesson, docState.savedPath, commandSystem, persistLocalCleanBackup]
+  );
+
+  const reorderPageAnimationSteps = useCallback(
+    (orderedStepKeys: Array<{ objectId: string; stepId: string }>) => {
+      const pageIndex = docState.currentPageIndex;
+      const page = docState.lesson.pages[pageIndex];
+      if (!page) return;
+      const prevObjects = JSON.parse(JSON.stringify(page.objects)) as CanvasObject[];
+
+      const orderLookup = new Map<string, number>();
+      orderedStepKeys.forEach((item, idx) => {
+        orderLookup.set(`${item.objectId}::${item.stepId}`, idx + 1);
+      });
+
+      const nextObjects = prevObjects.map((obj) => {
+        if (!Array.isArray(obj.animations) || obj.animations.length === 0) return obj;
+        const updatedAnims = obj.animations
+          .map((st) => {
+            const nextOrd = orderLookup.get(`${obj.id}::${st.id}`);
+            return nextOrd !== undefined ? { ...st, order: nextOrd } : st;
+          })
+          .sort((a, b) => a.order - b.order);
+        return { ...obj, animations: updatedAnims };
+      });
+
+      commandSystem.execute({
+        id: uuidv4(),
+        description: 'Reorder slide animations',
+        execute() {
+          docDispatch({ type: 'UPDATE_OBJECTS', pageIndex, objects: nextObjects });
+          setSelectedObject((sel) => {
+            if (!sel) return null;
+            return nextObjects.find((o) => o.id === sel.id) || sel;
+          });
+        },
+        undo() {
+          docDispatch({ type: 'UPDATE_OBJECTS', pageIndex, objects: prevObjects });
+          setSelectedObject((sel) => {
+            if (!sel) return null;
+            return prevObjects.find((o) => o.id === sel.id) || sel;
+          });
+        },
+      });
+    },
+    [docState.currentPageIndex, docState.lesson.pages, commandSystem]
+  );
+
+  const removePageAnimationStep = useCallback(
+    (objectId: string, stepId: string) => {
+      const pageIndex = docState.currentPageIndex;
+      const page = docState.lesson.pages[pageIndex];
+      if (!page) return;
+      const prevObjects = JSON.parse(JSON.stringify(page.objects)) as CanvasObject[];
+
+      // Remove the target step, then compact remaining step orders sequentially (1..N)
+      const remainingSteps = getPageAnimationSteps(page).filter(
+        (s) => !(s.objectId === objectId && s.stepId === stepId)
+      );
+      const compactOrder = new Map<string, number>();
+      remainingSteps.forEach((s, idx) => {
+        compactOrder.set(`${s.objectId}::${s.stepId}`, idx + 1);
+      });
+
+      const nextObjects = prevObjects.map((obj) => {
+        if (!Array.isArray(obj.animations) || obj.animations.length === 0) return obj;
+        const kept = obj.animations
+          .filter((st) => !(obj.id === objectId && st.id === stepId))
+          .map((st) => ({
+            ...st,
+            order: compactOrder.get(`${obj.id}::${st.id}`) ?? st.order,
+          }))
+          .sort((a, b) => a.order - b.order);
+        if (kept.length === 0) {
+          const copy = { ...obj };
+          delete copy.animations;
+          return copy;
+        }
+        return { ...obj, animations: kept };
+      });
+
+      commandSystem.execute({
+        id: uuidv4(),
+        description: 'Remove animation step',
+        execute() {
+          docDispatch({ type: 'UPDATE_OBJECTS', pageIndex, objects: nextObjects });
+          setSelectedObject((sel) => {
+            if (!sel) return null;
+            return nextObjects.find((o) => o.id === sel.id) || sel;
+          });
+        },
+        undo() {
+          docDispatch({ type: 'UPDATE_OBJECTS', pageIndex, objects: prevObjects });
+          setSelectedObject((sel) => {
+            if (!sel) return null;
+            return prevObjects.find((o) => o.id === sel.id) || sel;
+          });
+        },
+      });
+    },
+    [docState.currentPageIndex, docState.lesson.pages, commandSystem]
+  );
+
+  const clearCurrentPageAnimations = useCallback(() => {
+    const pageIndex = docState.currentPageIndex;
+    const page = docState.lesson.pages[pageIndex];
+    if (!page) return;
+    const prevObjects = JSON.parse(JSON.stringify(page.objects)) as CanvasObject[];
+    commandSystem.execute({
+      id: uuidv4(),
+      description: 'Reset slide element animations',
+      execute() {
+        docDispatch({ type: 'CLEAR_PAGE_ANIMATIONS', pageIndex });
+        resetSlideAnimationStep();
+        setSelectedObject((sel) => {
+          if (!sel) return null;
+          const copy = { ...sel };
+          delete copy.animations;
+          return copy;
+        });
+      },
+      undo() {
+        docDispatch({ type: 'UPDATE_OBJECTS', pageIndex, objects: prevObjects });
+      },
+    });
+    setToastMessage('Cleared animations on current slide');
+  }, [docState.currentPageIndex, docState.lesson.pages, commandSystem, resetSlideAnimationStep]);
+
+  const saveCleanLessonCopy = useCallback(async (): Promise<boolean> => {
+    try {
+      const cleanLesson = stripLessonAnimations(docState.lesson);
+      const cleanJson = serializeLesson(cleanLesson);
+      const baseTitle = (docState.lesson?.meta?.title || 'Untitled Lesson').trim() || 'Untitled Lesson';
+      const defaultFile = `${baseTitle} (No Effects).sbl`;
+
+      if (window.electronAPI?.invoke) {
+        const targetPath = (await window.electronAPI.invoke('file:saveDialog', {
+          title: 'Save Clean Copy Without Effects',
+          filters: [{ name: 'SmartNoteAI Lesson', extensions: ['sbl'] }],
+          defaultPath: defaultFile,
+        })) as string | null;
+        if (!targetPath) return false;
+        await window.electronAPI.invoke('file:writeText', targetPath, cleanJson);
+        setToastMessage('Saved clean copy without animations');
+        return true;
+      }
+
+      // Browser fallback download
+      const blob = new Blob([cleanJson], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = defaultFile;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setToastMessage('Downloaded clean copy without animations');
+      return true;
+    } catch (err) {
+      console.error('Failed to save clean lesson copy:', err);
+      return false;
+    }
+  }, [docState.lesson]);
 
   // Responsive Display & Toolbar Scale Preference
   const [toolbarScale, setToolbarScaleState] = React.useState<ToolbarScale>(getInitialToolbarScale);
@@ -410,10 +779,51 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
 
   // ─── Lesson I/O ───────────────────────────────────────────────────────────
 
+  const recordWebRecentLesson = (lesson: LessonDocument) => {
+    try {
+      const raw = localStorage.getItem('smartboard_web_recent_lessons');
+      const existing: LessonMeta[] = raw ? JSON.parse(raw) : [];
+      const entry: LessonMeta = {
+        ...lesson.meta,
+        updatedAt: Date.now(),
+        filePath: lesson.meta.filePath || `${(lesson.meta.title || 'Untitled_Lesson').replace(/[^a-zA-Z0-9_-]/g, '_')}.sbl`,
+      };
+      const merged = [entry, ...existing.filter((x) => x.id !== entry.id)].slice(0, 12);
+      localStorage.setItem('smartboard_web_recent_lessons', JSON.stringify(merged));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const downloadTextAsBrowserFile = (filename: string, text: string) => {
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const performSave = async (filePath: string): Promise<boolean> => {
     try {
       const json = serializeLesson(docState.lesson);
       await window.electronAPI.invoke('file:writeText', filePath, json);
+      // Automatically persist clean static sibling backup whenever lesson uses animations
+      if (hasLessonAnimations(docState.lesson)) {
+        persistLocalCleanBackup(docState.lesson, filePath);
+        try {
+          const cleanJson = serializeLesson(stripLessonAnimations(docState.lesson));
+          const backupPath = filePath.toLowerCase().endsWith('.sbl')
+            ? filePath.replace(/\.sbl$/i, '.no-effects.sbl')
+            : `${filePath}.no-effects.sbl`;
+          await window.electronAPI.invoke('file:writeText', backupPath, cleanJson);
+        } catch (backupErr) {
+          console.warn('Clean sibling backup save skipped:', backupErr);
+        }
+      }
       docDispatch({ type: 'SET_CLEAN', savedPath: filePath });
       try {
         localStorage.removeItem('smartboard_crash_recovery_v1');
@@ -434,7 +844,20 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
 
   const saveLessonAs = useCallback(async (): Promise<boolean> => {
     try {
-      const result = await window.electronAPI?.invoke('file:saveDialog', {
+      if (!window.electronAPI?.invoke) {
+        const json = serializeLesson(docState.lesson);
+        const safeName = (docState.lesson?.meta?.title || 'Untitled Lesson').trim().replace(/[^a-zA-Z0-9 _-]/g, '_') || 'Untitled_Lesson';
+        const fileName = `${safeName}.sbl`;
+        downloadTextAsBrowserFile(fileName, json);
+        if (hasLessonAnimations(docState.lesson)) {
+          persistLocalCleanBackup(docState.lesson, fileName);
+        }
+        recordWebRecentLesson(docState.lesson);
+        docDispatch({ type: 'SET_CLEAN', savedPath: fileName });
+        setToastMessage(`Downloaded lesson "${fileName}"`);
+        return true;
+      }
+      const result = await window.electronAPI.invoke('file:saveDialog', {
         title: 'Save Lesson',
         filters: [{ name: 'SmartNoteAI Lesson', extensions: ['sbl'] }],
         defaultPath: (docState.lesson?.meta?.title || 'Untitled Lesson') + '.sbl',
@@ -447,6 +870,9 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   }, [docState]);
 
   const saveLesson = useCallback(async (): Promise<boolean> => {
+    if (!window.electronAPI?.invoke) {
+      return await saveLessonAs();
+    }
     if (!docState.savedPath) {
       return await saveLessonAs();
     }
@@ -511,13 +937,37 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   }, [openLessonFromPath]);
 
   const openLesson = useCallback(async () => {
+    if (!window.electronAPI?.invoke) {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.sbl,.json';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+          const json = await file.text();
+          const lesson = deserializeLesson(json);
+          setCrashRecoveryDraft(null);
+          docDispatch({ type: 'LOAD_LESSON', lesson });
+          docDispatch({ type: 'SET_CLEAN', savedPath: file.name });
+          commandSystem.clear();
+          recordWebRecentLesson(lesson);
+          setToastMessage(`Opened lesson: ${lesson.meta?.title || file.name}`);
+        } catch (err) {
+          console.error('Failed to open .sbl lesson:', err);
+          setToastMessage(`Failed to open lesson file: ${err instanceof Error ? err.message : 'Invalid .sbl file'}`);
+        }
+      };
+      input.click();
+      return;
+    }
     const files = await window.electronAPI.invoke('file:openDialog', {
       title: 'Open Lesson',
       filters: [{ name: 'SmartNoteAI Lesson', extensions: ['sbl'] }],
     }) as string[] | null;
     if (!files || files.length === 0) return;
     await openLessonFromPath(files[0]);
-  }, [openLessonFromPath]);
+  }, [openLessonFromPath, commandSystem]);
 
   const newLesson = useCallback(() => {
     // TODO: prompt to save if dirty
@@ -736,6 +1186,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
             const newObjs: CanvasObject[] = rawData.map((child: any) => {
               const c = JSON.parse(JSON.stringify(child));
               c.id = uuidv4();
+              delete c.animations;
               if (c.type === 'stroke') {
                 const str = c as StrokeObject;
                 str.points = str.points.map((p) => ({ ...p, x: p.x + offset.x, y: p.y + offset.y }));
@@ -768,6 +1219,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
             const newObjects: CanvasObject[] = srcGroup.objects.map((child) => {
               const c = JSON.parse(JSON.stringify(child)) as CanvasObject;
               c.id = uuidv4();
+              delete c.animations;
               if (c.type === 'stroke') {
                 const str = c as StrokeObject;
                 str.points = str.points.map((p) => ({ ...p, x: p.x + offset.x, y: p.y + offset.y }));
@@ -813,6 +1265,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
           } else {
             const copy = JSON.parse(JSON.stringify(rawData)) as CanvasObject;
             copy.id = uuidv4();
+            delete copy.animations;
             const origX = (copy as any).x ?? (copy as any).bbox?.x ?? 100;
             const origY = (copy as any).y ?? (copy as any).bbox?.y ?? 100;
             const offset = targetPos ? { x: targetPos.x - origX, y: targetPos.y - origY } : { x: 30, y: 30 };
@@ -945,6 +1398,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
 
         const copy = JSON.parse(JSON.stringify(clipboardObject)) as CanvasObject;
         copy.id = uuidv4();
+        delete copy.animations;
 
         if (targetPos) {
           if (copy.type === 'stroke') {
@@ -1665,6 +2119,26 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     discardCrashRecoveryDraft,
     reducedMotion,
     setReducedMotion,
+    slideAnimationStep,
+    totalSlideAnimationSteps,
+    activeAnimationTransition,
+    setSlideAnimationStep,
+    stepAnimationForward,
+    stepAnimationBackward,
+    resetSlideAnimationStep,
+    isPresentationMode,
+    setIsPresentationMode,
+    isAnimSequencePaneOpen,
+    setIsAnimSequencePaneOpen,
+    focusedAnimationTarget,
+    previewAnimationStep,
+    updateAnimationStepDuration,
+    setObjectAnimations,
+    reorderPageAnimationSteps,
+    removePageAnimationStep,
+    clearCurrentPageAnimations,
+    saveCleanLessonCopy,
+    hasCleanBackupSnapshot,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

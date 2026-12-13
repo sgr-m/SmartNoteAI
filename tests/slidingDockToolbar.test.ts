@@ -21,31 +21,25 @@ describe('SlidingDockToolbar Component', () => {
 
     // 1. Spotlight
     expect(html).toContain('Spotlight');
-    expect(html).toContain('🔦');
+    expect(html).toContain('<svg');
 
     // 2. Insert Vector Diagram
     expect(html).toContain('Diagrams');
-    expect(html).toContain('📐');
 
     // 3. Web Browser
     expect(html).toContain('Browser');
-    expect(html).toContain('🌐');
 
     // 4. Desktop Annotation
     expect(html).toContain('Annotate');
-    expect(html).toContain('✏️');
 
     // 5. Classroom Timer
     expect(html).toContain('Timer');
-    expect(html).toContain('⏱️');
 
     // 6. Screen Capture
     expect(html).toContain('Capture');
-    expect(html).toContain('📸');
 
     // 7. Classroom Activities
     expect(html).toContain('Activities');
-    expect(html).toContain('🎲');
 
     // Position switcher button
     expect(html).toContain('pos-switcher-btn');

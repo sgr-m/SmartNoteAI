@@ -4,6 +4,7 @@
  */
 
 import { AIModelInfo, AIProviderType } from '../../../../shared/aiPresentationTypes';
+import { getAIProviderMeta, isLikelyChatModelId } from '../../../../shared/aiProviderCatalog';
 import {
   AIConnectionTestOptions,
   AIConnectionTestResult,
@@ -53,9 +54,23 @@ export const OPENAI_CURATED_MODELS: AIModelInfo[] = [
 ];
 
 export class OpenAIAdapter implements AIProviderAdapter {
-  readonly provider: AIProviderType = 'openai';
-  readonly defaultEndpoint: string = OPENAI_DEFAULT_ENDPOINT;
-  readonly defaultModel: string = OPENAI_DEFAULT_MODEL;
+  readonly provider: AIProviderType;
+  readonly defaultEndpoint: string;
+  readonly defaultModel: string;
+  private readonly displayName: string;
+
+  constructor(options?: {
+    provider?: AIProviderType;
+    defaultEndpoint?: string;
+    defaultModel?: string;
+    displayName?: string;
+  }) {
+    const meta = getAIProviderMeta(options?.provider || 'openai');
+    this.provider = options?.provider || 'openai';
+    this.defaultEndpoint = options?.defaultEndpoint ?? (meta.defaultEndpoint || OPENAI_DEFAULT_ENDPOINT);
+    this.defaultModel = options?.defaultModel ?? (meta.defaultModel || OPENAI_DEFAULT_MODEL);
+    this.displayName = options?.displayName ?? meta.name;
+  }
 
   private resolveEndpoint(endpoint?: string): string {
     const raw = endpoint?.trim() || this.defaultEndpoint;
@@ -94,23 +109,24 @@ export class OpenAIAdapter implements AIProviderAdapter {
       if (!response.ok) {
         const errorBody = await response.text().catch(() => '');
         throw new Error(
-          `OpenAI API returned status ${response.status}: ${errorBody || response.statusText}`
+          `${this.displayName} API returned status ${response.status}: ${errorBody || response.statusText}`
         );
       }
 
       const json = await response.json();
-      const modelList: string[] = Array.isArray(json?.data)
+      const rawIds: string[] = Array.isArray(json?.data)
         ? json.data
             .map((m: { id: string }) => m.id)
-            .filter((id: string) => typeof id === 'string' && (id.includes('gpt') || id.includes('o1') || id.includes('o3')))
-            .slice(0, 10)
+            .filter((id: string) => typeof id === 'string')
         : [];
+      const filteredIds = rawIds.filter((id) => isLikelyChatModelId(this.provider, id));
+      const modelList = (filteredIds.length > 0 ? filteredIds : rawIds).slice(0, 60);
 
       return {
         success: true,
         provider: this.provider,
         latencyMs,
-        models: modelList.length > 0 ? modelList : OPENAI_CURATED_MODELS.map((m) => m.id),
+        models: modelList.length > 0 ? modelList : (this.provider === 'openai' ? OPENAI_CURATED_MODELS.map((m) => m.id) : []),
       };
     } catch (err) {
       return {
@@ -124,7 +140,7 @@ export class OpenAIAdapter implements AIProviderAdapter {
   async listModels(options?: AIListModelsOptions): Promise<AIModelInfo[]> {
     const apiKey = options?.apiKey?.trim();
     if (!apiKey) {
-      return OPENAI_CURATED_MODELS;
+      return this.provider === 'openai' ? OPENAI_CURATED_MODELS : [];
     }
 
     const endpoint = this.resolveEndpoint(options?.endpoint);
@@ -144,35 +160,36 @@ export class OpenAIAdapter implements AIProviderAdapter {
       );
 
       if (!response.ok) {
-        return OPENAI_CURATED_MODELS;
+        return this.provider === 'openai' ? OPENAI_CURATED_MODELS : [];
       }
 
       const json = await response.json();
       if (!Array.isArray(json?.data)) {
-        return OPENAI_CURATED_MODELS;
+        return this.provider === 'openai' ? OPENAI_CURATED_MODELS : [];
       }
 
-      const discovered: AIModelInfo[] = json.data
-        .filter((item: { id: string }) => {
-          const id = item.id.toLowerCase();
-          return id.startsWith('gpt-4') || id.startsWith('gpt-3.5') || id.startsWith('o1') || id.startsWith('o3');
-        })
-        .map((item: { id: string }) => {
-          const known = OPENAI_CURATED_MODELS.find((m) => m.id === item.id);
+      const allMapped: AIModelInfo[] = json.data
+        .filter((item: { id?: string }) => typeof item?.id === 'string' && item.id.length > 0)
+        .map((item: { id: string; name?: string }) => {
+          const known = this.provider === 'openai' ? OPENAI_CURATED_MODELS.find((m) => m.id === item.id) : undefined;
           return (
             known || {
               id: item.id,
-              name: item.id,
-              provider: 'openai' as AIProviderType,
+              name: item.name && item.name !== item.id ? `${item.name} (${item.id})` : item.id,
+              provider: this.provider,
               isLocal: false,
-              contextLength: item.id.includes('mini') || item.id.includes('4o') ? 128000 : 16385,
+              contextLength: item.id.includes('mini') || item.id.includes('4o') ? 128000 : 32768,
             }
           );
         });
 
-      return discovered.length > 0 ? discovered : OPENAI_CURATED_MODELS;
+      const chatFiltered = allMapped.filter((m) => isLikelyChatModelId(this.provider, m.id));
+      const discovered = (chatFiltered.length > 0 ? chatFiltered : allMapped).slice(0, 120);
+
+      if (discovered.length > 0) return discovered;
+      return this.provider === 'openai' ? OPENAI_CURATED_MODELS : [];
     } catch {
-      return OPENAI_CURATED_MODELS;
+      return this.provider === 'openai' ? OPENAI_CURATED_MODELS : [];
     }
   }
 

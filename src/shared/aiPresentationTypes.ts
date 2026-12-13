@@ -475,7 +475,18 @@ export interface PresentationTheme {
 
 // ─── AI Provider Configuration ────────────────────────────────────────────────
 
-export type AIProviderType = 'openai' | 'gemini' | 'ollama' | 'custom-openai';
+export type AIProviderType =
+  | 'openai'
+  | 'gemini'
+  | 'anthropic'
+  | 'groq'
+  | 'deepseek'
+  | 'openrouter'
+  | 'xai'
+  | 'mistral'
+  | 'perplexity'
+  | 'ollama'
+  | 'custom-openai';
 
 export interface AIProviderConfig {
   provider: AIProviderType;

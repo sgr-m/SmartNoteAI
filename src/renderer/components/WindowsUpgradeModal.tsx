@@ -105,13 +105,13 @@ export function WindowsUpgradeModal({
           <div className="win-upgrade-feat-card">
             <div className="win-feat-icon purple">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 3.5L2.5 8.5 12 13.5l9.5-5L12 3.5z" />
-                <path d="M6.5 11v4.6c0 1.4 2.5 2.6 5.5 2.6s5.5-1.2 5.5-2.6V11" />
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18" />
               </svg>
             </div>
             <div>
-              <div className="win-feat-title">Subject Labs &amp; Geo Maps</div>
-              <div className="win-feat-sub">3D Globe, Survey of India maps, circuits &amp; physics sims</div>
+              <div className="win-feat-title">Survey of India &amp; Topo Maps</div>
+              <div className="win-feat-sub">Official SoI political, physical &amp; 1:50,000 toposheets offline</div>
             </div>
           </div>
 
@@ -122,8 +122,8 @@ export function WindowsUpgradeModal({
               </svg>
             </div>
             <div>
-              <div className="win-feat-title">120 FPS Stylus &amp; Ink Engine</div>
-              <div className="win-feat-sub">Zero-lag pen tablets, PDF/PPTX import &amp; 4K export</div>
+              <div className="win-feat-title">Integrated Educational Browser</div>
+              <div className="win-feat-sub">Multi-tab PhET labs, Wikipedia &amp; 1-click capture</div>
             </div>
           </div>
 

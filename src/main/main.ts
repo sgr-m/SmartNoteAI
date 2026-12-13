@@ -13,7 +13,15 @@ import { app, BrowserWindow, ipcMain, shell, dialog, Menu, nativeTheme, screen, 
 import path from 'path';
 import fs from 'fs';
 import { pathToFileURL } from 'url';
-import { setupIpcHandlers, getIsDocumentDirty, getIsForceQuitting, setIsForceQuitting } from './ipc/ipcHandlers';
+import {
+  setupIpcHandlers,
+  getIsDocumentDirty,
+  getIsForceQuitting,
+  setIsForceQuitting,
+  prewarmDesktopOverlay,
+  destroyDesktopOverlay,
+  restoreMainWindowFromDesktop,
+} from './ipc/ipcHandlers';
 import { DatabaseService } from './services/DatabaseService';
 import { SettingsService } from './services/SettingsService';
 import { FileService } from './services/FileService';
@@ -76,6 +84,7 @@ app.on('open-file', (event, filePath) => {
 
 app.on('second-instance', (_event, commandLine, workingDirectory) => {
   if (mainWindow) {
+    restoreMainWindowFromDesktop(mainWindow);
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
@@ -183,6 +192,7 @@ app.on('second-instance', (_event, commandLine, workingDirectory) => {
         webSecurity: true,
         allowRunningInsecureContent: false,
         webviewTag: true,                 // Enable <webview> for in-app educational browser
+        backgroundThrottling: false,      // Keep GPU surfaces live in RAM when hidden in Desktop Mode
         // Enable high-resolution pointer events for stylus
         experimentalFeatures: false,
       },
@@ -226,12 +236,17 @@ app.on('second-instance', (_event, commandLine, workingDirectory) => {
     });
 
     win.on('enter-full-screen', () => {
-      win.setAlwaysOnTop(true, 'screen-saver');
+      // Never force screen-saver alwaysOnTop in fullscreen so Chrome and other apps can open in front of SmartNoteAI
+      if (win.isAlwaysOnTop()) {
+        win.setAlwaysOnTop(false);
+      }
       win.webContents.send('window:setPresentationMode', true);
     });
 
     win.on('leave-full-screen', () => {
-      win.setAlwaysOnTop(false);
+      if (win.isAlwaysOnTop()) {
+        win.setAlwaysOnTop(false);
+      }
       win.webContents.send('window:setPresentationMode', false);
     });
 
@@ -341,7 +356,15 @@ app.on('second-instance', (_event, commandLine, workingDirectory) => {
 
     mainWindow = await createMainWindow();
 
+    // Silently pre-warm the transparent desktop return pill once after startup so Desktop Mode switches in <5ms
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        prewarmDesktopOverlay(mainWindow);
+      }
+    }, 900);
+
     mainWindow.on('closed', () => {
+      destroyDesktopOverlay();
       mainWindow = null;
       app.quit();
     });

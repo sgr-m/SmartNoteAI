@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { Page, TransitionType } from '../../shared/types';
+import { TRANSITIONS_CATALOG, getTransitionMeta } from '../../shared/transitions';
 import { renderPageThumbnailSvg } from './PagePanel';
 import './SlideGridViewModal.css';
 
@@ -13,16 +14,6 @@ interface SlideGridViewModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
-
-const TRANSITIONS: { id: TransitionType; name: string; icon: string }[] = [
-  { id: 'none', name: 'None', icon: '⏹️' },
-  { id: 'fade', name: 'Fade', icon: '🌫️' },
-  { id: 'slide-left', name: 'Slide Left', icon: '⬅️' },
-  { id: 'slide-right', name: 'Slide Right', icon: '➡️' },
-  { id: 'slide-up', name: 'Slide Up', icon: '⬆️' },
-  { id: 'slide-down', name: 'Slide Down', icon: '⬇️' },
-  { id: 'wipe', name: 'Wipe', icon: '🧹' },
-];
 
 export function SlideGridViewModal({ isOpen, onClose }: SlideGridViewModalProps): React.ReactElement | null {
   const { docState, docDispatch, setToastMessage } = useAppContext();
@@ -146,16 +137,17 @@ export function SlideGridViewModal({ isOpen, onClose }: SlideGridViewModalProps)
   };
 
   const setPageTransition = (index: number, transitionType: TransitionType) => {
+    const meta = getTransitionMeta(transitionType);
     docDispatch({
       type: 'SET_PAGE_TRANSITION',
       pageIndex: index,
       transition: {
         type: transitionType,
-        duration: 400,
+        duration: meta.defaultDuration || 450,
       },
     });
     setOpenTransitionMenuIndex(null);
-    setToastMessage?.(`Transition set to ${transitionType}`);
+    setToastMessage?.(`Transition set to ${meta.name}`);
   };
 
   return (
@@ -226,7 +218,7 @@ export function SlideGridViewModal({ isOpen, onClose }: SlideGridViewModalProps)
               const isCurrent = index === currentPageIndex;
               const isSelected = selectedIndices.has(index);
               const currentTransition = page.transition?.type || 'none';
-              const transitionInfo = TRANSITIONS.find((t) => t.id === currentTransition) || TRANSITIONS[0];
+              const transitionInfo = getTransitionMeta(currentTransition);
 
               return (
                 <div
@@ -394,11 +386,12 @@ export function SlideGridViewModal({ isOpen, onClose }: SlideGridViewModalProps)
 
                       {openTransitionMenuIndex === index && (
                         <div className="grid-transition-dropdown">
-                          {TRANSITIONS.map((t) => (
+                          {TRANSITIONS_CATALOG.map((t) => (
                             <button
                               key={t.id}
                               className={`grid-trans-item ${currentTransition === t.id ? 'active' : ''}`}
                               onClick={() => setPageTransition(index, t.id)}
+                              title={t.description}
                             >
                               <span>{t.icon}</span>
                               <span>{t.name}</span>

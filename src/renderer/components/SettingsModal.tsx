@@ -3,12 +3,16 @@
  * Themes, Toolbar position, Stylus smoothing, Autosave, Plugins
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { aiProviderManager } from '../services/aiPresentation/aiProviderManager';
-import { AIProviderType } from '../../shared/aiPresentationTypes';
-import { OPENAI_CURATED_MODELS, GEMINI_CURATED_MODELS, OLLAMA_RECOMMENDED_MODELS } from '../services/aiPresentation/adapters';
-import { AIModelInfo } from '../../shared/aiPresentationTypes';
+import { AIModelInfo, AIProviderType } from '../../shared/aiPresentationTypes';
+import {
+  AI_PROVIDER_CATALOG,
+  detectProviderFromApiKey,
+  getAIProviderMeta,
+} from '../../shared/aiProviderCatalog';
+import { isWebDemoMode } from '../utils/webDemoMode';
 import {
   MasterPromptTask,
   MasterPromptProfile,
@@ -28,6 +32,7 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ onClose }: SettingsModalProps): React.ReactElement {
+  const webDemo = isWebDemoMode();
   const { toolState, setPenStyle, toolbarScale, setToolbarScale } = useAppContext();
   const [activeTab, setActiveTab] = useState<'general' | 'stylus' | 'plugins' | 'ai' | 'prompts'>('general');
 
@@ -42,15 +47,17 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
   // AI Provider settings state (TASK-105)
   const [aiProvider, setAiProvider] = useState<AIProviderType>(aiProviderManager.getActiveProvider());
   const [aiKeyInput, setAiKeyInput] = useState('');
-  const [hasKeyOpenAI, setHasKeyOpenAI] = useState(false);
-  const [hasKeyGemini, setHasKeyGemini] = useState(false);
+  const [configuredProviders, setConfiguredProviders] = useState<Set<string>>(new Set());
   const [selectedModel, setSelectedModel] = useState(aiProviderManager.getSelectedModel());
   const [customEndpoint, setCustomEndpoint] = useState(aiProviderManager.getCustomEndpoint());
   const [timeoutSec, setTimeoutSec] = useState(Math.round(aiProviderManager.getTimeoutMs() / 1000));
   const [testingConn, setTestingConn] = useState(false);
   const [connResult, setConnResult] = useState<{ success: boolean; message: string } | null>(null);
-  const [keyFeedback, setKeyFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [ollamaModels, setOllamaModels] = useState<AIModelInfo[]>([]);
+  const [keyFeedback, setKeyFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [liveModels, setLiveModels] = useState<AIModelInfo[]>([]);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [autoDetectNotice, setAutoDetectNotice] = useState<string | null>(null);
+  const discoveryRequestIdRef = useRef(0);
 
   // Master AI Prompts Management State
   const [selectedPromptTask, setSelectedPromptTask] = useState<MasterPromptTask>('enhanceSlide');
@@ -206,39 +213,200 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
     });
   };
 
-  useEffect(() => {
-    aiProviderManager.hasApiKey('openai').then(setHasKeyOpenAI).catch(() => {});
-    aiProviderManager.hasApiKey('gemini').then(setHasKeyGemini).catch(() => {});
-    if (aiProvider === 'ollama') {
-      aiProviderManager.getAvailableModels('ollama').then(setOllamaModels).catch(() => {});
+  const refreshConfiguredProviders = useCallback(async () => {
+    try {
+      const list = await aiProviderManager.listConfiguredProviders();
+      setConfiguredProviders(new Set(list.map((p) => p.toLowerCase())));
+    } catch {
+      // Ignore if IPC unavailable
     }
-  }, [aiProvider]);
+  }, []);
+
+  const fetchLiveModelsForProvider = useCallback(
+    async (provider: AIProviderType, options?: { apiKey?: string; endpoint?: string; allowAutoProbe?: boolean }) => {
+      const reqId = ++discoveryRequestIdRef.current;
+      setFetchingModels(true);
+      setConnResult(null);
+
+      try {
+        if (options?.apiKey && options.allowAutoProbe) {
+          const probe = await aiProviderManager.autoDetectProviderAndModels(options.apiKey, provider);
+          if (reqId !== discoveryRequestIdRef.current) return;
+
+          if (probe.detectedProvider !== provider) {
+            setAiProvider(probe.detectedProvider);
+            setCustomEndpoint(aiProviderManager.getCustomEndpoint(probe.detectedProvider));
+          }
+          if (probe.detectionReason) {
+            setAutoDetectNotice(probe.detectionReason);
+          }
+
+          if (probe.success) {
+            setLiveModels(probe.models);
+            const curModel = aiProviderManager.getSelectedModel(probe.detectedProvider);
+            const chosen =
+              probe.models.some((m) => m.id === curModel)
+                ? curModel
+                : probe.models[0]?.id || getAIProviderMeta(probe.detectedProvider).defaultModel;
+            setSelectedModel(chosen);
+            setConnResult({
+              success: true,
+              message: `Verified key (${probe.latencyMs || 0}ms) — ${probe.models.length} models available.`,
+            });
+          } else {
+            setLiveModels([]);
+            setConnResult({
+              success: false,
+              message: probe.error || 'Could not fetch models with this API key.',
+            });
+          }
+          return;
+        }
+
+        const res = await aiProviderManager.discoverLiveModels(provider, {
+          apiKey: options?.apiKey,
+          customEndpoint: options?.endpoint,
+        });
+        if (reqId !== discoveryRequestIdRef.current) return;
+
+        if (res.success) {
+          setLiveModels(res.models);
+          const curModel = aiProviderManager.getSelectedModel(provider);
+          const chosen =
+            res.models.some((m) => m.id === curModel)
+              ? curModel
+              : res.models[0]?.id || getAIProviderMeta(provider).defaultModel;
+          setSelectedModel(chosen);
+          setConnResult({
+            success: true,
+            message: res.warning || `Connected (${res.latencyMs || 0}ms) — ${res.models.length} models available.`,
+          });
+        } else {
+          setLiveModels([]);
+          setConnResult({
+            success: false,
+            message: res.error || 'Connection check failed.',
+          });
+        }
+      } catch (err: any) {
+        if (reqId !== discoveryRequestIdRef.current) return;
+        setLiveModels([]);
+        setConnResult({
+          success: false,
+          message: err?.message || 'Failed to fetch available models.',
+        });
+      } finally {
+        if (reqId === discoveryRequestIdRef.current) {
+          setFetchingModels(false);
+        }
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    refreshConfiguredProviders();
+  }, [refreshConfiguredProviders]);
+
+  // Automatically fetch live models when opening the AI tab for an already-configured provider or Ollama
+  useEffect(() => {
+    if (activeTab !== 'ai') return;
+    if (aiKeyInput.trim()) return;
+
+    if (aiProvider === 'ollama') {
+      fetchLiveModelsForProvider('ollama', { endpoint: customEndpoint });
+      return;
+    }
+
+    let cancelled = false;
+    aiProviderManager.hasApiKey(aiProvider).then((hasKey) => {
+      if (cancelled) return;
+      if (hasKey) {
+        fetchLiveModelsForProvider(aiProvider, { endpoint: customEndpoint });
+      } else {
+        setLiveModels([]);
+        setConnResult(null);
+      }
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, aiProvider]);
+
+  // Auto-detect provider and automatically fetch available models whenever a new API key is entered
+  useEffect(() => {
+    if (activeTab !== 'ai' || aiProvider === 'ollama') return;
+    const trimmed = aiKeyInput.trim();
+    if (trimmed.length < 14) return;
+
+    const timer = window.setTimeout(() => {
+      fetchLiveModelsForProvider(aiProvider, {
+        apiKey: trimmed,
+        endpoint: aiProvider === 'custom-openai' ? customEndpoint : undefined,
+        allowAutoProbe: aiProvider !== 'custom-openai',
+      });
+    }, 550);
+
+    return () => window.clearTimeout(timer);
+  }, [aiKeyInput, activeTab]);
 
   const handleProviderChange = (newProvider: AIProviderType) => {
     setAiProvider(newProvider);
     setSelectedModel(aiProviderManager.getSelectedModel(newProvider));
     setCustomEndpoint(aiProviderManager.getCustomEndpoint(newProvider));
+    setLiveModels([]);
     setConnResult(null);
     setKeyFeedback(null);
-    if (newProvider === 'ollama') {
-      aiProviderManager.getAvailableModels('ollama').then(setOllamaModels).catch(() => {});
+    setAutoDetectNotice(null);
+  };
+
+  const handleKeyInputChange = (rawVal: string) => {
+    setAiKeyInput(rawVal);
+    setKeyFeedback(null);
+    const detected = detectProviderFromApiKey(rawVal, aiProvider);
+    if (detected) {
+      setAutoDetectNotice(detected.reason);
+      if (detected.confidence === 'high' && detected.provider !== aiProvider && aiProvider !== 'custom-openai') {
+        setAiProvider(detected.provider);
+        setCustomEndpoint(aiProviderManager.getCustomEndpoint(detected.provider));
+        setSelectedModel(aiProviderManager.getSelectedModel(detected.provider));
+        setLiveModels([]);
+        setConnResult(null);
+      }
+    } else {
+      setAutoDetectNotice(null);
     }
   };
 
   const handleSaveApiKey = async (): Promise<boolean> => {
     const trimmed = aiKeyInput.trim();
     if (!trimmed) return false;
+
+    // Ensure key saves under detected provider if high-confidence match exists
+    const detected = detectProviderFromApiKey(trimmed, aiProvider);
+    const targetProvider =
+      detected && detected.confidence === 'high' && aiProvider !== 'custom-openai'
+        ? detected.provider
+        : aiProvider;
+
     try {
-      const res = await aiProviderManager.saveApiKey(aiProvider, trimmed);
+      const res = await aiProviderManager.saveApiKey(targetProvider, trimmed);
       if (res.success) {
+        if (targetProvider !== aiProvider) {
+          setAiProvider(targetProvider);
+          setCustomEndpoint(aiProviderManager.getCustomEndpoint(targetProvider));
+        }
         setAiKeyInput('');
-        localStorage.removeItem(`smartboard_discovered_models_${aiProvider}`);
+        localStorage.removeItem(`smartboard_discovered_models_${targetProvider}`);
         setKeyFeedback({
           type: 'success',
-          message: `API key encrypted and securely stored for ${aiProvider.toUpperCase()} via OS safeStorage.`,
+          message: `API key encrypted and stored for ${getAIProviderMeta(targetProvider).name}. Fetching live models...`,
         });
-        if (aiProvider === 'openai') setHasKeyOpenAI(true);
-        if (aiProvider === 'gemini') setHasKeyGemini(true);
+        await refreshConfiguredProviders();
+        await fetchLiveModelsForProvider(targetProvider, {
+          endpoint: targetProvider === 'custom-openai' ? customEndpoint : undefined,
+        });
         return true;
       } else {
         setKeyFeedback({
@@ -261,11 +429,12 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
       await aiProviderManager.deleteApiKey(aiProvider);
       localStorage.removeItem(`smartboard_discovered_models_${aiProvider}`);
       localStorage.removeItem(`smartboard_model_${aiProvider}`);
-      if (aiProvider === 'openai') setHasKeyOpenAI(false);
-      if (aiProvider === 'gemini') setHasKeyGemini(false);
+      await refreshConfiguredProviders();
+      setLiveModels([]);
+      setAutoDetectNotice(null);
       setKeyFeedback({
         type: 'success',
-        message: `API key removed for ${aiProvider.toUpperCase()}.`,
+        message: `API key removed for ${getAIProviderMeta(aiProvider).name}.`,
       });
       setConnResult(null);
     } catch {
@@ -281,32 +450,16 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
     setConnResult(null);
     try {
       if (aiKeyInput.trim() && aiProvider !== 'ollama') {
-        const savedOk = await handleSaveApiKey();
-        if (!savedOk) {
-          setTestingConn(false);
-          return;
-        }
-      }
-      const res = await aiProviderManager.testConnection(aiProvider);
-      if (res.success) {
-        if (aiProvider === 'ollama') {
-          aiProviderManager.getAvailableModels('ollama').then(setOllamaModels).catch(() => {});
-        }
-        setConnResult({
-          success: true,
-          message: res.warning || `Connected successfully! Latency: ${res.latencyMs || 0}ms (${res.models?.length || 0} models verified)`,
+        await fetchLiveModelsForProvider(aiProvider, {
+          apiKey: aiKeyInput.trim(),
+          endpoint: aiProvider === 'custom-openai' ? customEndpoint : undefined,
+          allowAutoProbe: aiProvider !== 'custom-openai',
         });
       } else {
-        setConnResult({
-          success: false,
-          message: res.error || 'Connection failed. Please verify API key and network.',
+        await fetchLiveModelsForProvider(aiProvider, {
+          endpoint: customEndpoint,
         });
       }
-    } catch (err: any) {
-      setConnResult({
-        success: false,
-        message: err?.message || 'Connection test failed.',
-      });
     } finally {
       setTestingConn(false);
     }
@@ -320,19 +473,21 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
     // Apply theme
     document.documentElement.setAttribute('data-theme', theme);
 
-    if (aiKeyInput.trim() && aiProvider !== 'ollama') {
-      await handleSaveApiKey();
-    }
+    if (!webDemo) {
+      if (aiKeyInput.trim() && aiProvider !== 'ollama') {
+        await handleSaveApiKey();
+      }
 
-    // Save AI non-secret preferences & synchronize smartboard localStorage keys
-    aiProviderManager.setActiveProvider(aiProvider);
-    aiProviderManager.setSelectedModel(selectedModel, aiProvider);
-    aiProviderManager.setCustomEndpoint(customEndpoint, aiProvider);
-    aiProviderManager.setTimeoutMs(timeoutSec * 1000);
+      // Save AI non-secret preferences & synchronize smartboard localStorage keys
+      aiProviderManager.setActiveProvider(aiProvider);
+      aiProviderManager.setSelectedModel(selectedModel, aiProvider);
+      aiProviderManager.setCustomEndpoint(customEndpoint, aiProvider);
+      aiProviderManager.setTimeoutMs(timeoutSec * 1000);
 
-    if (selectedModel.trim()) {
-      localStorage.setItem(`smartboard_model_${aiProvider}`, selectedModel.trim());
-      localStorage.setItem('smartboard_active_model_key', `${aiProvider}:${selectedModel.trim()}`);
+      if (selectedModel.trim()) {
+        localStorage.setItem(`smartboard_model_${aiProvider}`, selectedModel.trim());
+        localStorage.setItem('smartboard_active_model_key', `${aiProvider}:${selectedModel.trim()}`);
+      }
     }
 
     onClose();
@@ -372,18 +527,22 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
           >
             🔌 Plugins & Extensions
           </button>
-          <button
-            className={`settings-tab-btn ${activeTab === 'ai' ? 'active' : ''}`}
-            onClick={() => setActiveTab('ai')}
-          >
-            🤖 AI Teaching Assistant
-          </button>
-          <button
-            className={`settings-tab-btn ${activeTab === 'prompts' ? 'active' : ''}`}
-            onClick={() => setActiveTab('prompts')}
-          >
-            ✨ Master AI Prompts
-          </button>
+          {!webDemo && (
+            <>
+              <button
+                className={`settings-tab-btn ${activeTab === 'ai' ? 'active' : ''}`}
+                onClick={() => setActiveTab('ai')}
+              >
+                🤖 AI Teaching Assistant
+              </button>
+              <button
+                className={`settings-tab-btn ${activeTab === 'prompts' ? 'active' : ''}`}
+                onClick={() => setActiveTab('prompts')}
+              >
+                ✨ Master AI Prompts
+              </button>
+            </>
+          )}
         </div>
 
         {/* Content */}
@@ -525,190 +684,198 @@ export function SettingsModal({ onClose }: SettingsModalProps): React.ReactEleme
             </div>
           )}
 
-          {activeTab === 'ai' && (
-            <div className="settings-section">
-              {/* Provider Selection */}
-              <div className="setting-row">
-                <div>
-                  <div className="setting-label">AI Generation Provider</div>
-                  <div className="setting-desc">Select online LLM service for presentation deck and slide generation</div>
-                </div>
-                <select
-                  className="setting-select"
-                  value={aiProvider}
-                  onChange={(e) => handleProviderChange(e.target.value as AIProviderType)}
-                >
-                  <option value="openai">OpenAI (GPT-4o / GPT-4o Mini)</option>
-                  <option value="gemini">Google Gemini (Gemini 3.8 Flash / Pro / Latest)</option>
-                  <option value="ollama">Local Ollama (100% Offline / Private — No API Key)</option>
-                  <option value="custom-openai">Custom OpenAI-Compatible (Groq, DeepSeek, etc.)</option>
-                </select>
-              </div>
-
-              {/* Provider Connection / API Key Configuration */}
-              {aiProvider === 'ollama' ? (
-                <div className="plugin-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div className="setting-label">Local Ollama Connection</div>
-                    <span className="ai-status-badge configured">
-                      ✓ 100% Offline / Private
-                    </span>
-                  </div>
-                  <div className="setting-desc" style={{ marginTop: 4 }}>
-                    Ollama executes neural models directly on your computer hardware. Zero internet connectivity or external credentials needed.
-                  </div>
-                  <div className="setting-row" style={{ marginTop: 12, padding: '8px 12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                    <div style={{ flex: 1, marginRight: 16 }}>
-                      <div className="setting-label" style={{ fontSize: 13 }}>Ollama Base Address</div>
-                      <div className="setting-desc">Local endpoint (default: http://localhost:11434)</div>
+          {activeTab === 'ai' && (() => {
+            const activeMeta = getAIProviderMeta(aiProvider);
+            const hasSavedKeyForActive = configuredProviders.has(aiProvider.toLowerCase());
+            return (
+              <div className="settings-section">
+                {/* Provider Selection */}
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-label">AI Service Provider</div>
+                    <div className="setting-desc">
+                      Choose a provider or paste any API key below to auto-detect and load its models
                     </div>
-                    <input
-                      type="text"
-                      className="ai-text-input"
-                      style={{ maxWidth: 280 }}
-                      placeholder="http://localhost:11434"
-                      value={customEndpoint || 'http://localhost:11434'}
-                      onChange={(e) => setCustomEndpoint(e.target.value)}
-                    />
                   </div>
+                  <select
+                    className="setting-select"
+                    value={aiProvider}
+                    onChange={(e) => handleProviderChange(e.target.value as AIProviderType)}
+                  >
+                    {AI_PROVIDER_CATALOG.map((meta) => (
+                      <option key={meta.id} value={meta.id}>
+                        {meta.selectLabel}
+                        {configuredProviders.has(meta.id) ? ' ✓' : ''}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              ) : (
-                <div className="plugin-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div className="setting-label">
-                      {aiProvider === 'openai' && 'OpenAI API Key'}
-                      {aiProvider === 'gemini' && 'Google Gemini API Key'}
-                      {aiProvider === 'custom-openai' && 'Custom Provider API Key'}
-                    </div>
-                    <span
-                      className={`ai-status-badge ${
-                        (aiProvider === 'openai' && hasKeyOpenAI) || (aiProvider === 'gemini' && hasKeyGemini)
-                          ? 'configured'
-                          : 'missing'
-                      }`}
-                    >
-                      {(aiProvider === 'openai' && hasKeyOpenAI) || (aiProvider === 'gemini' && hasKeyGemini)
-                        ? '✓ Key Encrypted & Saved'
-                        : '○ No Key Configured'}
-                    </span>
-                  </div>
-                  <div className="setting-desc" style={{ marginTop: 4 }}>
-                    Keys are encrypted at rest using OS-level security (DPAPI / Keychain) and decrypted strictly in the Electron main process.
-                  </div>
 
-                  <div className="ai-key-input-row">
-                    <input
-                      type="password"
-                      className="ai-text-input"
-                      placeholder="Enter new API key (sk-... or AIza...)"
-                      value={aiKeyInput}
-                      onChange={(e) => setAiKeyInput(e.target.value)}
-                    />
-                    <button
-                      className="ai-btn-sm primary"
-                      onClick={handleSaveApiKey}
-                      disabled={!aiKeyInput.trim()}
-                    >
-                      Save Key
-                    </button>
-                    {((aiProvider === 'openai' && hasKeyOpenAI) || (aiProvider === 'gemini' && hasKeyGemini)) && (
-                      <button className="ai-btn-sm danger" onClick={handleDeleteApiKey}>
-                        Remove Key
+                {/* Provider Connection / API Key Configuration */}
+                {aiProvider === 'ollama' ? (
+                  <div className="plugin-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div className="setting-label">Local Ollama Connection</div>
+                      <span className="ai-status-badge configured">✓ 100% Offline / Private</span>
+                    </div>
+                    <div className="setting-row" style={{ marginTop: 12, padding: '8px 12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                      <div style={{ flex: 1, marginRight: 16 }}>
+                        <div className="setting-label" style={{ fontSize: 13 }}>Ollama Base Address</div>
+                        <div className="setting-desc">Local endpoint (default: http://localhost:11434)</div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          className="ai-text-input"
+                          style={{ maxWidth: 240 }}
+                          placeholder="http://localhost:11434"
+                          value={customEndpoint || 'http://localhost:11434'}
+                          onChange={(e) => setCustomEndpoint(e.target.value)}
+                        />
+                        <button
+                          className="ai-btn-sm"
+                          onClick={handleTestConnection}
+                          disabled={testingConn || fetchingModels}
+                        >
+                          {testingConn || fetchingModels ? 'Scanning...' : '↻ Refresh'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="plugin-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div className="setting-label">{activeMeta.name} API Key</div>
+                      <span className={`ai-status-badge ${hasSavedKeyForActive ? 'configured' : 'missing'}`}>
+                        {hasSavedKeyForActive ? '✓ Key Encrypted & Saved' : '○ Enter API Key'}
+                      </span>
+                    </div>
+                    <div className="setting-desc" style={{ marginTop: 4 }}>
+                      Encrypted at rest via OS DPAPI / Keychain. Pasting any supported key auto-detects the provider and fetches its models.
+                    </div>
+
+                    {aiProvider === 'custom-openai' && (
+                      <div className="ai-key-input-row" style={{ marginTop: 10 }}>
+                        <input
+                          type="text"
+                          className="ai-text-input"
+                          placeholder="Custom OpenAI-Compatible Base URL (e.g. https://api.together.xyz/v1)"
+                          value={customEndpoint}
+                          onChange={(e) => setCustomEndpoint(e.target.value)}
+                        />
+                      </div>
+                    )}
+
+                    <div className="ai-key-input-row">
+                      <input
+                        type="password"
+                        className="ai-text-input"
+                        placeholder={`Paste API key (${activeMeta.keyPlaceholder || 'auto-detect supported'})`}
+                        value={aiKeyInput}
+                        onChange={(e) => handleKeyInputChange(e.target.value)}
+                      />
+                      <button
+                        className="ai-btn-sm primary"
+                        onClick={handleSaveApiKey}
+                        disabled={!aiKeyInput.trim()}
+                      >
+                        Save Key
                       </button>
+                      {hasSavedKeyForActive && (
+                        <button className="ai-btn-sm danger" onClick={handleDeleteApiKey}>
+                          Remove Key
+                        </button>
+                      )}
+                    </div>
+
+                    {autoDetectNotice && (
+                      <div className="ai-feedback-banner info">
+                        Auto-detect: {autoDetectNotice}
+                      </div>
+                    )}
+
+                    {keyFeedback && (
+                      <div className={`ai-feedback-banner ${keyFeedback.type}`}>
+                        {keyFeedback.message}
+                      </div>
                     )}
                   </div>
+                )}
 
-                  {keyFeedback && (
-                    <div className={`ai-feedback-banner ${keyFeedback.type}`}>
-                      {keyFeedback.message}
+                {/* Dynamic Available Models — shown once live discovery runs / succeeds */}
+                {(fetchingModels || liveModels.length > 0 || connResult) && (
+                  <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                      <div>
+                        <div className="setting-label">
+                          {fetchingModels
+                            ? 'Fetching Available Models...'
+                            : `Available Models (${liveModels.length} loaded from ${activeMeta.name})`}
+                        </div>
+                        <div className="setting-desc">
+                          {fetchingModels
+                            ? `Querying ${activeMeta.name} for models enabled on your key...`
+                            : liveModels.length > 0
+                              ? 'Select which model to use as the default for content & slide generation'
+                              : 'Enter or verify a valid API key above to load its available models'}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {liveModels.length > 0 && (
+                          <select
+                            className="setting-select"
+                            value={selectedModel}
+                            onChange={(e) => setSelectedModel(e.target.value)}
+                          >
+                            {liveModels.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name || m.id}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {(hasSavedKeyForActive || aiKeyInput.trim() || aiProvider === 'ollama') && (
+                          <button
+                            className="ai-btn-sm"
+                            onClick={handleTestConnection}
+                            disabled={testingConn || fetchingModels}
+                            title="Re-fetch available models from your API key"
+                          >
+                            {fetchingModels || testingConn ? 'Loading...' : '↻ Fetch Models'}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  )}
-                </div>
-              )}
 
-              {/* Model Selection */}
-              <div className="setting-row">
-                <div>
-                  <div className="setting-label">Default Slide Generation Model</div>
-                  <div className="setting-desc">Recommended models tuned for structured pedagogical presentation output</div>
-                </div>
-                <select
-                  className="setting-select"
-                  value={selectedModel}
-                  onChange={(e) => setSelectedModel(e.target.value)}
-                >
-                  {aiProvider === 'ollama'
-                    ? (ollamaModels.length > 0 ? ollamaModels : OLLAMA_RECOMMENDED_MODELS).map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))
-                    : (aiProvider === 'gemini' ? GEMINI_CURATED_MODELS : OPENAI_CURATED_MODELS).map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                </select>
-              </div>
-
-              {/* Custom Endpoint (if custom-openai) */}
-              {aiProvider === 'custom-openai' && (
-                <div className="setting-row">
-                  <div style={{ flex: 1, marginRight: 16 }}>
-                    <div className="setting-label">Custom API Base Endpoint</div>
-                    <div className="setting-desc">e.g. https://api.groq.com/openai/v1 or https://api.deepseek.com/v1</div>
+                    {connResult && (
+                      <div className={`ai-feedback-banner ${connResult.success ? 'success' : 'error'}`} style={{ marginTop: 2 }}>
+                        {connResult.message}
+                      </div>
+                    )}
                   </div>
-                  <input
-                    type="text"
-                    className="ai-text-input"
-                    style={{ maxWidth: 300 }}
-                    placeholder="https://api.openai.com/v1"
-                    value={customEndpoint}
-                    onChange={(e) => setCustomEndpoint(e.target.value)}
-                  />
-                </div>
-              )}
+                )}
 
-              {/* Request Timeout */}
-              <div className="setting-row">
-                <div>
-                  <div className="setting-label">API Request Timeout</div>
-                  <div className="setting-desc">Maximum wait time for slide deck outline and slide generation</div>
+                {/* Request Timeout */}
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-label">API Request Timeout</div>
+                    <div className="setting-desc">Maximum wait time for slide deck outline and content generation</div>
+                  </div>
+                  <select
+                    className="setting-select"
+                    value={timeoutSec}
+                    onChange={(e) => setTimeoutSec(Number(e.target.value))}
+                  >
+                    <option value={15}>15 seconds</option>
+                    <option value={30}>30 seconds (Default)</option>
+                    <option value={45}>45 seconds</option>
+                    <option value={60}>60 seconds</option>
+                    <option value={120}>120 seconds (Large / Local)</option>
+                  </select>
                 </div>
-                <select
-                  className="setting-select"
-                  value={timeoutSec}
-                  onChange={(e) => setTimeoutSec(Number(e.target.value))}
-                >
-                  <option value={15}>15 seconds</option>
-                  <option value={30}>30 seconds (Default)</option>
-                  <option value={45}>45 seconds</option>
-                  <option value={60}>60 seconds</option>
-                </select>
               </div>
-
-              {/* Connection Testing */}
-              <div className="setting-row">
-                <div>
-                  <div className="setting-label">Verify Connection</div>
-                  <div className="setting-desc">Test authorization and model latency with the selected provider</div>
-                </div>
-                <button
-                  className="ai-btn-sm"
-                  onClick={handleTestConnection}
-                  disabled={testingConn}
-                >
-                  {testingConn ? 'Testing...' : '⚡ Test Connection'}
-                </button>
-              </div>
-
-              {connResult && (
-                <div className={`ai-feedback-banner ${connResult.success ? 'success' : 'error'}`}>
-                  {connResult.message}
-                </div>
-              )}
-            </div>
-          )}
+            );
+          })()}
 
           {activeTab === 'prompts' && (
             <div className="settings-section master-prompts-section">

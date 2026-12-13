@@ -24,6 +24,7 @@ import {
 import {
   AIConnectionTestOptions,
   AIProviderAdapter,
+  AnthropicAdapter,
   GeminiAdapter,
   GEMINI_CURATED_MODELS,
   GEMINI_DEFAULT_ENDPOINT,
@@ -38,6 +39,11 @@ import {
   OPENAI_DEFAULT_MODEL,
 } from './adapters';
 import { OllamaStatusInfo } from '../../../shared/aiPresentationTypes';
+import {
+  AI_PROVIDER_CATALOG,
+  detectProviderFromApiKey,
+  getAIProviderMeta,
+} from '../../../shared/aiProviderCatalog';
 
 export interface ProviderManagerSettings {
   activeProvider: AIProviderType;
@@ -47,26 +53,47 @@ export interface ProviderManagerSettings {
   timeoutMs: number;
 }
 
+const buildDefaultModelsMap = (): Record<AIProviderType, string> => {
+  const rec = {} as Record<AIProviderType, string>;
+  for (const meta of AI_PROVIDER_CATALOG) {
+    rec[meta.id] = meta.defaultModel;
+  }
+  return rec;
+};
+
+const buildDefaultEndpointsMap = (): Record<AIProviderType, string> => {
+  const rec = {} as Record<AIProviderType, string>;
+  for (const meta of AI_PROVIDER_CATALOG) {
+    rec[meta.id] = meta.defaultEndpoint;
+  }
+  return rec;
+};
+
+const buildDefaultTemperaturesMap = (): Record<AIProviderType, number> => {
+  const rec = {} as Record<AIProviderType, number>;
+  for (const meta of AI_PROVIDER_CATALOG) {
+    rec[meta.id] = 0.7;
+  }
+  return rec;
+};
+
 const DEFAULT_SETTINGS: ProviderManagerSettings = {
   activeProvider: 'openai',
   selectedModels: {
+    ...buildDefaultModelsMap(),
     openai: OPENAI_DEFAULT_MODEL,
     gemini: GEMINI_DEFAULT_MODEL,
     'custom-openai': OPENAI_DEFAULT_MODEL,
     ollama: 'llama3.2',
   },
   customEndpoints: {
+    ...buildDefaultEndpointsMap(),
     openai: OPENAI_DEFAULT_ENDPOINT,
     gemini: GEMINI_DEFAULT_ENDPOINT,
     'custom-openai': '',
     ollama: 'http://localhost:11434',
   },
-  temperatures: {
-    openai: 0.7,
-    gemini: 0.7,
-    'custom-openai': 0.7,
-    ollama: 0.7,
-  },
+  temperatures: buildDefaultTemperaturesMap(),
   timeoutMs: 30000,
 };
 
@@ -93,10 +120,23 @@ export class AIProviderManager {
     };
 
     this.adapters = new Map();
-    this.adapters.set('openai', new OpenAIAdapter());
+    this.adapters.set('openai', new OpenAIAdapter({ provider: 'openai' }));
     this.adapters.set('gemini', new GeminiAdapter());
-    this.adapters.set('custom-openai', new OpenAIAdapter());
+    this.adapters.set('anthropic', new AnthropicAdapter());
     this.adapters.set('ollama', new OllamaAdapter());
+    for (const meta of AI_PROVIDER_CATALOG) {
+      if (!this.adapters.has(meta.id) && meta.isOpenAICompatible) {
+        this.adapters.set(
+          meta.id,
+          new OpenAIAdapter({
+            provider: meta.id,
+            defaultEndpoint: meta.defaultEndpoint,
+            defaultModel: meta.defaultModel,
+            displayName: meta.name,
+          })
+        );
+      }
+    }
   }
 
   // ─── Provider & Model Settings ─────────────────────────────────────────────
@@ -106,7 +146,7 @@ export class AIProviderManager {
       const activeKey = localStorage.getItem('smartboard_active_model_key');
       if (activeKey && activeKey !== 'offline:default') {
         const prov = activeKey.split(':')[0] as AIProviderType;
-        if (['ollama', 'gemini', 'openai', 'custom-openai'].includes(prov)) {
+        if (AI_PROVIDER_CATALOG.some((m) => m.id === prov)) {
           return prov;
         }
       }
@@ -159,7 +199,7 @@ export class AIProviderManager {
         return savedM;
       }
     }
-    return this.settings.selectedModels[p] || (p === 'gemini' ? GEMINI_DEFAULT_MODEL : p === 'ollama' ? 'llama3.2' : OPENAI_DEFAULT_MODEL);
+    return this.settings.selectedModels[p] || getAIProviderMeta(p).defaultModel;
   }
 
   setSelectedModel(model: string, provider?: AIProviderType): void {
@@ -311,13 +351,15 @@ export class AIProviderManager {
    */
   async getAvailableModels(provider?: AIProviderType, apiKey?: string): Promise<AIModelInfo[]> {
     const p = provider || this.settings.activeProvider;
+    const cleanKey = apiKey?.trim() || undefined;
 
     // First attempt discovery through Electron main process bridge
     if (typeof window !== 'undefined' && (window as any).electronAPI?.ai?.listModels) {
       try {
         const live = await (window as any).electronAPI.ai.listModels(p, {
+          apiKey: cleanKey,
           customEndpoint: this.getCustomEndpoint(p),
-          timeoutMs: 6000,
+          timeoutMs: 10000,
         });
         if (Array.isArray(live) && live.length > 0) {
           return live.map((m: any) => ({
@@ -338,7 +380,8 @@ export class AIProviderManager {
     if (!adapter) {
       if (p === 'gemini') return GEMINI_CURATED_MODELS;
       if (p === 'ollama') return OLLAMA_RECOMMENDED_MODELS;
-      return OPENAI_CURATED_MODELS;
+      if (p === 'openai') return OPENAI_CURATED_MODELS;
+      return [];
     }
 
     if (p === 'ollama') {
@@ -349,15 +392,193 @@ export class AIProviderManager {
       return ollamaModels.length > 0 ? ollamaModels : OLLAMA_RECOMMENDED_MODELS;
     }
 
-    if (apiKey) {
+    if (cleanKey) {
       return adapter.listModels({
-        apiKey,
+        apiKey: cleanKey,
         endpoint: this.getCustomEndpoint(p),
         timeoutMs: 10000,
       });
     }
 
-    return p === 'gemini' ? GEMINI_CURATED_MODELS : OPENAI_CURATED_MODELS;
+    return p === 'gemini' ? GEMINI_CURATED_MODELS : p === 'openai' ? OPENAI_CURATED_MODELS : [];
+  }
+
+  /**
+   * Queries live available models using either an entered API key, saved OS key, or local Ollama.
+   * Never returns hardcoded static lists for remote providers — only actual key-verified live models.
+   */
+  async discoverLiveModels(
+    provider?: AIProviderType,
+    options?: { apiKey?: string; customEndpoint?: string; timeoutMs?: number }
+  ): Promise<{
+    provider: AIProviderType;
+    models: AIModelInfo[];
+    success: boolean;
+    latencyMs?: number;
+    error?: string;
+    warning?: string;
+  }> {
+    const p = provider || this.settings.activeProvider;
+    const cleanKey = options?.apiKey?.trim() || undefined;
+    const endpoint = options?.customEndpoint ?? this.getCustomEndpoint(p);
+    const timeoutMs = options?.timeoutMs || 10000;
+
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.ai) {
+      const aiApi = (window as any).electronAPI.ai;
+      let connTest: AIConnectionTestResult | null = null;
+      if (typeof aiApi.testConnection === 'function') {
+        connTest = await aiApi.testConnection(p, {
+          apiKey: cleanKey,
+          customEndpoint: endpoint,
+          timeoutMs,
+        });
+        if (!connTest?.success) {
+          return {
+            provider: p,
+            models: [],
+            success: false,
+            error: connTest?.error || `Unable to verify ${getAIProviderMeta(p).name} credentials.`,
+          };
+        }
+      }
+
+      if (typeof aiApi.listModels === 'function') {
+        const live = await aiApi.listModels(p, {
+          apiKey: cleanKey,
+          customEndpoint: endpoint,
+          timeoutMs,
+        });
+        if (Array.isArray(live) && live.length > 0) {
+          return {
+            provider: p,
+            models: live.map((m: any) => ({
+              id: m.id,
+              name: m.name || m.id,
+              provider: p,
+              isLocal: Boolean(m.isLocal ?? p === 'ollama'),
+              sizeFormatted: m.sizeFormatted,
+              parameterSize: m.parameterSize,
+            })),
+            success: true,
+            latencyMs: connTest?.latencyMs,
+            warning: connTest?.warning,
+          };
+        }
+      }
+
+      if (connTest?.success && Array.isArray(connTest.models)) {
+        return {
+          provider: p,
+          models: connTest.models.map((id) => ({
+            id,
+            name: id,
+            provider: p,
+            isLocal: p === 'ollama',
+          })),
+          success: true,
+          latencyMs: connTest.latencyMs,
+          warning: connTest.warning,
+        };
+      }
+    }
+
+    const adapter = this.adapters.get(p);
+    if (!adapter) {
+      return { provider: p, models: [], success: false, error: `Unsupported provider: ${p}` };
+    }
+
+    const connRes = await adapter.testConnection({
+      apiKey: cleanKey,
+      endpoint,
+      timeoutMs,
+    });
+    if (!connRes.success) {
+      return {
+        provider: p,
+        models: [],
+        success: false,
+        error: connRes.error || 'Connection verification failed.',
+      };
+    }
+
+    const liveList = await adapter.listModels({
+      apiKey: cleanKey,
+      endpoint,
+      timeoutMs,
+    });
+    const fallbackFromTest: AIModelInfo[] = (connRes.models || []).map((id) => ({
+      id,
+      name: id,
+      provider: p,
+      isLocal: p === 'ollama',
+    }));
+
+    return {
+      provider: p,
+      models: liveList.length > 0 ? liveList : fallbackFromTest,
+      success: true,
+      latencyMs: connRes.latencyMs,
+      warning: connRes.warning,
+    };
+  }
+
+  /**
+   * Auto-detects the AI provider from a raw API key prefix (and falls back across sk- providers if needed)
+   * then fetches the live available models for that key.
+   */
+  async autoDetectProviderAndModels(
+    apiKey: string,
+    currentProvider?: AIProviderType
+  ): Promise<{
+    detectedProvider: AIProviderType;
+    detectionReason: string | null;
+    models: AIModelInfo[];
+    success: boolean;
+    latencyMs?: number;
+    error?: string;
+  }> {
+    const cleanKey = (apiKey || '').trim();
+    const detected = detectProviderFromApiKey(cleanKey, currentProvider);
+    const primaryProvider = detected?.provider || currentProvider || 'openai';
+
+    const primaryRes = await this.discoverLiveModels(primaryProvider, { apiKey: cleanKey });
+    if (primaryRes.success) {
+      return {
+        detectedProvider: primaryProvider,
+        detectionReason: detected?.reason || null,
+        models: primaryRes.models,
+        success: true,
+        latencyMs: primaryRes.latencyMs,
+      };
+    }
+
+    // Ambiguous sk- keys are shared by OpenAI & DeepSeek — probe DeepSeek if OpenAI rejects a plain sk- key
+    if (
+      cleanKey.startsWith('sk-') &&
+      !cleanKey.startsWith('sk-proj-') &&
+      !cleanKey.startsWith('sk-ant-') &&
+      !cleanKey.startsWith('sk-or-') &&
+      primaryProvider === 'openai'
+    ) {
+      const dsRes = await this.discoverLiveModels('deepseek', { apiKey: cleanKey });
+      if (dsRes.success) {
+        return {
+          detectedProvider: 'deepseek',
+          detectionReason: 'Auto-detected DeepSeek API key via live verification',
+          models: dsRes.models,
+          success: true,
+          latencyMs: dsRes.latencyMs,
+        };
+      }
+    }
+
+    return {
+      detectedProvider: primaryProvider,
+      detectionReason: detected?.reason || null,
+      models: [],
+      success: false,
+      error: primaryRes.error,
+    };
   }
 
   /**

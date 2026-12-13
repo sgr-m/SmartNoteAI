@@ -22,7 +22,7 @@ export const Navbar: React.FC = () => {
           <a href="#" className="brand-logo" aria-label="SmartNoteAI Home">
             <img src={logoImg} alt="SmartNoteAI Logo" width="38" height="38" />
             <span className="brand-name">SmartNoteAI</span>
-            <span className="brand-badge">v2.1.0</span>
+            <span className="brand-badge">v3.0.0</span>
           </a>
 
           <ul className="nav-links">
@@ -40,7 +40,7 @@ export const Navbar: React.FC = () => {
             <a
               href="./demo/"
               className="btn btn-demo btn-sm"
-              title="Launch SmartNoteAI lightweight whiteboard demo directly in your browser"
+              title="Launch SmartNoteAI interactive online whiteboard directly in your browser"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <polygon points="6 3 20 12 6 21 6 3" />

@@ -377,15 +377,19 @@
   position: absolute;
   bottom: calc(100% + 4px);
   left: 0;
-  background: #1f2937;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-  z-index: 10;
-  min-width: 130px;
+  background: rgba(17, 24, 39, 0.96);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 6px;
+  z-index: 30;
+  width: 230px;
+  max-height: 220px;
+  overflow-y: auto;
 }
 
 .grid-trans-item {

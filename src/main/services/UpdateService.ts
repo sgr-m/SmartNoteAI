@@ -55,7 +55,7 @@ export class UpdateService {
     this.getMainWindow = getMainWindow;
     this.state = {
       status: 'idle',
-      currentVersion: app.getVersion() || '0.2.0',
+      currentVersion: app.getVersion() || '3.0.0',
     };
 
     this.initAutoUpdater();
@@ -133,7 +133,7 @@ export class UpdateService {
     this.state = {
       ...this.state,
       status: 'checking',
-      currentVersion: app.getVersion() || '0.2.0',
+      currentVersion: app.getVersion() || '3.0.0',
       error: undefined,
     };
     this.emitState();

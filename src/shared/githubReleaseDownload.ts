@@ -7,7 +7,7 @@ export const GITHUB_REPO_OWNER = 'sgr-m';
 export const GITHUB_REPO_NAME = 'SmartNoteAI';
 export const LATEST_RELEASE_API_URL = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`;
 export const LATEST_RELEASE_PAGE_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`;
-export const FALLBACK_SETUP_EXE_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest/download/SmartNoteAI.Setup.2.1.0.exe`;
+export const FALLBACK_SETUP_EXE_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest/download/SmartNoteAI.Setup.3.0.0.exe`;
 
 export interface LatestInstallerInfo {
   versionTag: string;
@@ -36,8 +36,8 @@ export function fetchLatestWindowsInstaller(forceRefresh = false): Promise<Lates
 
   cachedInstallerPromise = (async (): Promise<LatestInstallerInfo> => {
     const fallback: LatestInstallerInfo = {
-      versionTag: 'v2.1.0',
-      fileName: 'SmartNoteAI.Setup.2.1.0.exe',
+      versionTag: 'v3.0.0',
+      fileName: 'SmartNoteAI.Setup.3.0.0.exe',
       downloadUrl: FALLBACK_SETUP_EXE_URL,
       releaseUrl: LATEST_RELEASE_PAGE_URL,
     };

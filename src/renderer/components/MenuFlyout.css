@@ -2,8 +2,8 @@
 
 .smartboard-menu-flyout {
   position: fixed;
-  bottom: 72px;
-  left: 12px;
+  bottom: 50px;
+  left: 6px;
   background: rgba(20, 26, 38, 0.86);
   backdrop-filter: blur(28px) saturate(165%);
   -webkit-backdrop-filter: blur(28px) saturate(165%);
@@ -23,7 +23,7 @@
 
 .smartboard-menu-flyout.align-right {
   left: auto;
-  right: 12px;
+  right: 6px;
   border-radius: 22px;
   transform-origin: bottom right;
 }
@@ -561,8 +561,8 @@
 @media screen and (max-width: 1400px), screen and (max-height: 800px) {
   .smartboard-menu-flyout {
     width: 452px;
-    bottom: 60px;
-    max-height: calc(100vh - 68px);
+    bottom: 44px;
+    max-height: calc(100vh - 52px);
     border-radius: 20px;
   }
   .menu-left-column {
@@ -600,8 +600,8 @@
 
 [data-toolbar-scale="compact"] .smartboard-menu-flyout {
   width: 452px;
-  bottom: 60px;
-  max-height: calc(100vh - 68px);
+  bottom: 44px;
+  max-height: calc(100vh - 52px);
   border-radius: 20px;
 }
 [data-toolbar-scale="compact"] .menu-left-column {
