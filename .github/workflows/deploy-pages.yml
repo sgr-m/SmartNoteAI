@@ -7,6 +7,7 @@ on:
     paths:
       - 'website/**'
       - 'src/**'
+      - 'public/**'
       - 'demo.html'
       - 'vite.demo.config.ts'
       - '.github/workflows/deploy-pages.yml'
