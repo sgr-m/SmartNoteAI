@@ -144,11 +144,11 @@ const SHAPE_ITEMS: ShapeGridItem[] = [
     renderIcon: () => (
       <div className="shape-icon-svg">
         <svg viewBox="0 0 32 32" width="24" height="24">
-          <polyline points="6,26 13,8 19,26 26,8" fill="none" stroke="#475569" strokeWidth="2.5" />
-          <circle cx="6" cy="26" r="2.5" fill="#1e293b" />
-          <circle cx="13" cy="8" r="2.5" fill="#1e293b" />
-          <circle cx="19" cy="26" r="2.5" fill="#1e293b" />
-          <circle cx="26" cy="8" r="2.5" fill="#1e293b" />
+          <polyline points="6,26 13,8 19,26 26,8" fill="none" stroke="#93c5fd" strokeWidth="2.5" />
+          <circle cx="6" cy="26" r="2.5" fill="#e0f2fe" />
+          <circle cx="13" cy="8" r="2.5" fill="#e0f2fe" />
+          <circle cx="19" cy="26" r="2.5" fill="#e0f2fe" />
+          <circle cx="26" cy="8" r="2.5" fill="#e0f2fe" />
         </svg>
       </div>
     ),
@@ -160,11 +160,11 @@ const SHAPE_ITEMS: ShapeGridItem[] = [
     renderIcon: () => (
       <div className="shape-icon-svg">
         <svg viewBox="0 0 32 32" width="24" height="24">
-          <polyline points="6,26 13,8 19,26 26,8" fill="none" stroke="#64748b" strokeWidth="2.5" strokeDasharray="2,3" />
-          <circle cx="6" cy="26" r="2.5" fill="#1e293b" />
-          <circle cx="13" cy="8" r="2.5" fill="#1e293b" />
-          <circle cx="19" cy="26" r="2.5" fill="#1e293b" />
-          <circle cx="26" cy="8" r="2.5" fill="#1e293b" />
+          <polyline points="6,26 13,8 19,26 26,8" fill="none" stroke="#93c5fd" strokeWidth="2.5" strokeDasharray="2,3" />
+          <circle cx="6" cy="26" r="2.5" fill="#e0f2fe" />
+          <circle cx="13" cy="8" r="2.5" fill="#e0f2fe" />
+          <circle cx="19" cy="26" r="2.5" fill="#e0f2fe" />
+          <circle cx="26" cy="8" r="2.5" fill="#e0f2fe" />
         </svg>
       </div>
     ),
@@ -178,7 +178,7 @@ const SHAPE_ITEMS: ShapeGridItem[] = [
     renderIcon: () => (
       <div className="shape-icon-svg">
         <svg viewBox="0 0 32 32" width="24" height="24">
-          <line x1="5" y1="27" x2="27" y2="5" stroke="#334155" strokeWidth="3" strokeDasharray="5,4" />
+          <line x1="5" y1="27" x2="27" y2="5" stroke="#cbd5e1" strokeWidth="3" strokeDasharray="5,4" />
         </svg>
       </div>
     ),
@@ -190,7 +190,7 @@ const SHAPE_ITEMS: ShapeGridItem[] = [
     renderIcon: () => (
       <div className="shape-icon-svg">
         <svg viewBox="0 0 32 32" width="24" height="24">
-          <path d="M 5,26 Q 16,0 27,26" fill="none" stroke="#334155" strokeWidth="2.5" />
+          <path d="M 5,26 Q 16,0 27,26" fill="none" stroke="#cbd5e1" strokeWidth="2.5" />
         </svg>
       </div>
     ),
@@ -202,8 +202,8 @@ const SHAPE_ITEMS: ShapeGridItem[] = [
     renderIcon: () => (
       <div className="shape-icon-svg">
         <svg viewBox="0 0 32 32" width="24" height="24">
-          <line x1="6" y1="26" x2="26" y2="6" stroke="#334155" strokeWidth="3" strokeLinecap="round" />
-          <polygon points="18,6 26,6 26,14" fill="#334155" />
+          <line x1="6" y1="26" x2="26" y2="6" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
+          <polygon points="18,6 26,6 26,14" fill="#cbd5e1" />
         </svg>
       </div>
     ),
@@ -215,7 +215,7 @@ const SHAPE_ITEMS: ShapeGridItem[] = [
     renderIcon: () => (
       <div className="shape-icon-svg">
         <svg viewBox="0 0 32 32" width="24" height="24">
-          <line x1="6" y1="26" x2="26" y2="6" stroke="#334155" strokeWidth="3" strokeLinecap="round" />
+          <line x1="6" y1="26" x2="26" y2="6" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
         </svg>
       </div>
     ),

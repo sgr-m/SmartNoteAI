@@ -1,60 +1,70 @@
-/* ─── PenFlyout (Reference Image 2) ───────────────────────────────────────── */
+/* ─── PenFlyout — Style 2: Liquid Floating Dock Glass Theme ─────────────── */
 
 .smartboard-pen-flyout {
   position: absolute;
   bottom: calc(100% + 14px);
   left: 50%;
   transform: translateX(-50%);
-  background: #ffffff;
-  border-radius: 12px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.15);
-  border: 1px solid #c2c9d2;
+  background: rgba(20, 26, 38, 0.86);
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  border-radius: 22px;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 20px 52px rgba(0, 0, 0, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   z-index: 1000;
-  width: 480px;
+  width: 484px;
   user-select: none;
   transform-origin: bottom center;
   animation: penFlyoutPop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Black Title Header */
+/* Liquid Glass Title Header */
 .flyout-header-bar {
-  background: #1c1e22;
-  border-radius: 11px 11px 0 0;
-  padding: 6px 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 21px 21px 0 0;
+  padding: 10px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .flyout-title {
-  color: #ffffff;
+  color: #f8fafc;
   font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
 }
 
 .flyout-close-btn {
-  background: none;
-  border: none;
-  color: #ffffff;
-  font-size: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 12px;
   cursor: pointer;
-  padding: 0 4px;
-  opacity: 0.8;
-  transition: opacity 0.1s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .flyout-close-btn:hover {
-  opacity: 1;
+  background: rgba(239, 68, 68, 0.85);
+  border-color: rgba(239, 68, 68, 0.9);
+  color: #ffffff;
 }
 
 /* Split Layout Body: Left Pane (Slider + Tray) and Right Pane (Palette) */
 .flyout-body.flyout-split-layout {
-  padding: 10px 14px;
+  padding: 12px 15px 14px;
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  gap: 12px;
+  gap: 14px;
 }
 
 .flyout-left-column {
@@ -69,52 +79,58 @@
 .thickness-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 2px 0;
 }
 
 .slider-track-wrapper {
   flex: 1;
+  display: flex;
+  align-items: center;
 }
 
-/* Metallic Slider */
+/* Liquid Glass Slider */
 .metallic-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
   height: 6px;
-  background: #d8dde4;
-  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
   outline: none;
-  border: 1px solid #b8bec7;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   touch-action: none;
+  cursor: pointer;
 }
 
 .metallic-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #d8dde4 50%, #8c939d 100%);
-  border: 1px solid #717882;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25), inset 0 1px 0 #ffffff;
+  background: linear-gradient(135deg, #7dd3fc 0%, #38bdf8 100%);
+  border: 2px solid #0f172a;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
   cursor: pointer;
-  transition: transform 0.1s;
+  transition: transform 0.12s ease;
 }
 
 .metallic-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.08);
+  transform: scale(1.12);
 }
 
 .thickness-val-badge {
   font-size: 11px;
   font-weight: 700;
-  color: #475569;
-  font-family: monospace;
-  min-width: 30px;
-  text-align: right;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-family: ui-monospace, Consolas, monospace;
+  min-width: 34px;
+  text-align: center;
 }
 
 /* Checkered Preview Circle */
@@ -122,23 +138,23 @@
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  border: 1px solid #c8cdd4;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   overflow: hidden;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.35);
   flex-shrink: 0;
 }
 
 .preview-circle-checkered {
   width: 100%;
   height: 100%;
-  background-image: 
-    linear-gradient(45deg, #e4e7eb 25%, transparent 25%), 
-    linear-gradient(-45deg, #e4e7eb 25%, transparent 25%), 
-    linear-gradient(45deg, transparent 75%, #e4e7eb 75%), 
-    linear-gradient(-45deg, transparent 75%, #e4e7eb 75%);
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%);
   background-size: 8px 8px;
   background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
-  background-color: #ffffff;
+  background-color: rgba(15, 23, 42, 0.85);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -146,17 +162,17 @@
 
 .preview-circle-dot {
   border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.45);
   transition: all 0.1s ease;
 }
 
-/* Inset Recessed Tray for Pen Types */
+/* Dark Glass Tray for Pen Types */
 .pen-tray-recessed {
-  background: #f0f3f6;
-  border-radius: 10px;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.15), inset 0 1px 1px rgba(0, 0, 0, 0.1);
-  border: 1px solid #d5dadf;
-  padding: 6px 8px;
+  background: rgba(10, 15, 28, 0.52);
+  border-radius: 16px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 6px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -165,10 +181,10 @@
 
 .pen-tray-item {
   flex: 1;
-  height: 80px;
-  background: none;
-  border: 2px solid transparent;
-  border-radius: 8px;
+  height: 78px;
+  background: transparent;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -176,23 +192,23 @@
   justify-content: center;
   padding: 4px 2px;
   position: relative;
-  transition: all 0.1s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
 }
 
 .pen-tray-item:hover {
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.09);
 }
 
 .pen-tray-item.active {
-  border-color: #0091ff;
-  background: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 145, 255, 0.25);
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 12px rgba(56, 189, 248, 0.24);
 }
 
 /* Right Side Full-Height Color Palette Column */
 .flyout-right-palette-column {
-  border-left: 1px solid #e1e4e8;
-  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  padding-left: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -201,17 +217,17 @@
 .color-grid-full-height {
   display: grid;
   grid-template-columns: repeat(3, 26px);
-  gap: 5px;
+  gap: 6px;
 }
 
 .color-tile-btn {
   width: 26px;
   height: 26px;
-  border-radius: 5px;
-  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(0, 0, 0, 0.1);
-  transition: transform 0.1s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 4px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
 }
 
 .color-tile-btn:hover {
@@ -219,25 +235,28 @@
 }
 
 .color-tile-btn.active {
-  outline: 2.5px solid #e53935;
+  border-color: #38bdf8;
+  outline: 2px solid rgba(56, 189, 248, 0.65);
   outline-offset: 1px;
+  transform: scale(1.06);
 }
 
 .eyedropper-tile {
-  background: #f1f3f5;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 13px;
 }
 
-/* ─── Realistic Pen Graphics ─────────────────────────────────────────────── */
+/* ─── Pen Graphics (Crisp Contrast on Dark Glass) ────────────────────────── */
 .pen-graphic {
   display: flex;
   flex-direction: column;
   align-items: center;
   width: 22px;
-  height: 60px;
+  height: 58px;
 }
 
 /* 1. Pen / Hard Pen */
@@ -249,13 +268,13 @@
   height: 0;
   border-left: 5px solid transparent;
   border-right: 5px solid transparent;
-  border-bottom: 12px solid #222222;
+  border-bottom: 12px solid #f1f5f9;
 }
 .pencil-body {
   width: 10px;
-  height: 48px;
-  background: #111111;
-  border-radius: 0 0 2px 2px;
+  height: 46px;
+  background: linear-gradient(90deg, #94a3b8 0%, #e2e8f0 50%, #64748b 100%);
+  border-radius: 0 0 3px 3px;
 }
 
 /* 2. Flat Brush / Row Pen */
@@ -265,19 +284,19 @@
 .flatbrush-tip {
   width: 15px;
   height: 10px;
-  background: #334155;
-  border-radius: 1px 1px 0 0;
+  background: #cbd5e1;
+  border-radius: 2px 2px 0 0;
 }
 .flatbrush-ferrule {
   width: 16px;
-  height: 8px;
-  background: linear-gradient(90deg, #94a3b8, #cbd5e1, #94a3b8);
+  height: 7px;
+  background: linear-gradient(90deg, #94a3b8, #f8fafc, #94a3b8);
   border-radius: 1px;
 }
 .flatbrush-handle {
   width: 11px;
-  height: 42px;
-  background: #854d0e;
+  height: 41px;
+  background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
   border-radius: 0 0 3px 3px;
 }
 
@@ -288,14 +307,14 @@
 .highlighter-tip {
   width: 13px;
   height: 13px;
-  background: #f59e0b;
+  background: #fbbf24;
   clip-path: polygon(0 0, 100% 40%, 100% 100%, 0 100%);
 }
 .highlighter-body {
   width: 15px;
-  height: 45px;
-  background: #ffffff;
-  border: 1px solid #d0d7de;
+  height: 44px;
+  background: rgba(248, 250, 252, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 0 0 3px 3px;
 }
 
@@ -306,18 +325,18 @@
 .calligraphy-tip {
   width: 10px;
   height: 14px;
-  background: #1e293b;
+  background: #7dd3fc;
   clip-path: polygon(50% 0%, 100% 65%, 80% 100%, 20% 100%, 0% 65%);
 }
 .calligraphy-ferrule {
   width: 12px;
   height: 6px;
-  background: #cbd5e1;
+  background: #e2e8f0;
 }
 .calligraphy-handle {
   width: 10px;
-  height: 40px;
-  background: #475569;
+  height: 38px;
+  background: linear-gradient(90deg, #64748b, #94a3b8, #475569);
   border-radius: 0 0 4px 4px;
 }
 
@@ -328,14 +347,14 @@
 .laser-beam {
   width: 4px;
   height: 8px;
-  background: #ff1744;
+  background: #ff2e63;
   border-radius: 2px 2px 0 0;
-  box-shadow: 0 0 6px #ff1744;
+  box-shadow: 0 0 8px #ff2e63;
 }
 .laser-barrel {
   width: 9px;
-  height: 50px;
-  background: linear-gradient(90deg, #999 0%, #eee 50%, #888 100%);
+  height: 48px;
+  background: linear-gradient(90deg, #94a3b8 0%, #f1f5f9 50%, #64748b 100%);
   border-radius: 2px 2px 4px 4px;
 }
 
@@ -344,14 +363,14 @@
   justify-content: flex-start;
 }
 .magic-star {
-  color: #ffb703;
+  color: #fbbf24;
   font-size: 15px;
-  filter: drop-shadow(0 0 4px #fb8500);
+  filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.75));
 }
 .magic-wand {
   width: 6px;
-  height: 44px;
-  background: linear-gradient(180deg, #ffd166 0%, #118ab2 100%);
+  height: 42px;
+  background: linear-gradient(180deg, #fde047 0%, #38bdf8 100%);
   border-radius: 3px;
 }
 
@@ -362,14 +381,14 @@
 .pattern-eraser {
   width: 10px;
   height: 8px;
-  background: #ff85a1;
+  background: #fb7185;
   border-radius: 3px 3px 0 0;
 }
 .pattern-body {
   width: 10px;
-  height: 50px;
-  background: repeating-linear-gradient(45deg, #6c757d, #6c757d 4px, #e9ecef 4px, #e9ecef 8px);
-  border-radius: 0 0 2px 2px;
+  height: 48px;
+  background: repeating-linear-gradient(45deg, #94a3b8, #94a3b8 4px, #f1f5f9 4px, #f1f5f9 8px);
+  border-radius: 0 0 3px 3px;
 }
 
 /* Bottom Callout Pointer Arrow */
@@ -382,8 +401,8 @@
   height: 0;
   border-left: 10px solid transparent;
   border-right: 10px solid transparent;
-  border-top: 10px solid #ffffff;
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.15));
+  border-top: 10px solid rgba(20, 26, 38, 0.9);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
 }
 
 @keyframes penFlyoutPop {

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="SmartNoteAI Logo" width="380" />
+  <img src="assets/logo.png" alt="SmartNoteAI Logo" width="440" />
 </p>
 
 # SmartNoteAI 🎓✨
