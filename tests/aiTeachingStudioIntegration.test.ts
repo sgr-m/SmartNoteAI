@@ -44,12 +44,12 @@ describe('AI Teaching Studio Integration & Discoverability Suite', () => {
       // Section 1: Presentation Generator
       expect(html).toContain('16:9 Lesson Presentation Generator');
       expect(html).toContain('Generate Full Presentation Deck');
-      expect(html).toContain('Ctrl+Shift+P');
+      expect(html).not.toContain('Ctrl+Shift+P');
 
       // Section 2: AI Slide Assistant & Quick Actions
       expect(html).toContain('AI Slide &amp; Content Assistant');
       expect(html).toContain('Open Assistant for');
-      expect(html).toContain('Ctrl+Shift+E');
+      expect(html).not.toContain('Ctrl+Shift+E');
       expect(html).toContain('Simplify');
       expect(html).toContain('Bullets');
       expect(html).toContain('Example');
@@ -58,7 +58,7 @@ describe('AI Teaching Studio Integration & Discoverability Suite', () => {
 
       // Section 3: Interactive Activities
       expect(html).toContain('Interactive Classroom Activities');
-      expect(html).toContain('Ctrl+Shift+A');
+      expect(html).not.toContain('Ctrl+Shift+A');
 
       // Footer
       expect(html).toContain('Test Connection');
@@ -213,9 +213,10 @@ describe('AI Teaching Studio Integration & Discoverability Suite', () => {
 
       expect(mainContent).toContain("label: 'Browser & AI Tools'");
       expect(mainContent).toContain("label: 'Web Browser (Google, Images & Wikipedia)...'");
-      expect(mainContent).toContain("accelerator: 'CmdOrCtrl+Shift+B'");
+      expect(mainContent).toContain("mainWindow?.webContents.send('menu:tool:browser')");
       expect(mainContent).toContain("label: 'AI Teaching Assistant Chat...'");
-      expect(mainContent).toContain("accelerator: 'CmdOrCtrl+Shift+C'");
+      expect(mainContent).toContain("mainWindow?.webContents.send('menu:tool:aichat')");
+      expect(mainContent).not.toContain('accelerator:');
     });
   });
 });

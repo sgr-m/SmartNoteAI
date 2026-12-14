@@ -1205,7 +1205,8 @@ CRITICAL FORMATTING RULES:
   return (
     <div
       className="ai-chat-side-panel animated-glow-panel"
-      style={{ width: `${width}px` }}
+      style={{ width: `${width}px`, outline: 'none' }}
+      tabIndex={-1}
       data-testid="ai-chat-side-panel"
     >
       {/* Draggable Left Edge Resize Handle (Max 40% screen width) */}

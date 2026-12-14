@@ -81,44 +81,7 @@ export function InteractiveActivityModal({
     }
   }, [activity]);
 
-  // Keyboard navigation shortcuts
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        if (activity && state) {
-          if (!state.isSubmitted) {
-            setState(submitAnswer(activity, state));
-          } else {
-            setState(revealAnswer(state));
-          }
-        }
-        return;
-      }
-
-      // Number keys 1-4 for MCQ options
-      if (activity?.type === 'mcq' && activity.options && !state?.isSubmitted) {
-        const num = parseInt(e.key, 10);
-        if (!isNaN(num) && num >= 1 && num <= activity.options.length) {
-          const opt = activity.options[num - 1];
-          if (opt && state) {
-            setState(selectOption(state, opt.id));
-          }
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, activity, state, onClose]);
+  // Keyboard shortcuts disabled for SmartBoard touch workflows
 
   if (!isOpen || !activity || !state) {
     return null;

@@ -9,7 +9,7 @@ import { PenFlyout } from './PenFlyout';
 import { ShapeFlyout } from './ShapeFlyout';
 import { EraserFlyout } from './EraserFlyout';
 import { MenuFlyout } from './MenuFlyout';
-import { isTypingOrInputFocused } from '../utils/keyboardUtils';
+import { isCanvasNavigationContext } from '../utils/keyboardUtils';
 import { getAnimationCatalogItem, getPageAnimationSteps } from '../utils/elementAnimationEngine';
 import type { PresentationTool } from './PresentationFloatingToolbar';
 import { CanvasObject, PenType, TextObject } from '../../shared/types';
@@ -441,30 +441,24 @@ export function Toolbar({
     onOpenSlideGridView?.();
   }, [onOpenSlideGridView]);
 
-  // Global keyboard shortcuts (Single-key tool switching removed per user requirement to avoid hijacking typing)
+  // Arrow-key slide navigation strictly scoped to canvas focus (disabled in chatbox, textboxes, and modals)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isTypingOrInputFocused(e)) {
-        return;
-      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!isCanvasNavigationContext(e)) return;
+
       if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-          e.preventDefault();
-          handlePrevPage();
-        }
+        e.preventDefault();
+        handlePrevPage();
       } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-          e.preventDefault();
-          handleNextPage();
-        }
-      } else if (e.key === 'Escape') {
-        closeAllFlyouts();
+        e.preventDefault();
+        handleNextPage();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [closeAllFlyouts, handlePrevPage, handleNextPage]);
+  }, [handlePrevPage, handleNextPage]);
 
   // ─── Menu Island (Left / Right Swappable) ──────────────────────────────────
   const renderMenuIsland = (isRightSide: boolean) => {
@@ -534,7 +528,7 @@ export function Toolbar({
         key="desktop-mode-btn"
         className="dock-icon-btn"
         onClick={() => onDesktop?.()}
-        title="Desktop Mode: Minimize whiteboard to interact with desktop (D)"
+        title="Desktop Mode: Minimize whiteboard to interact with desktop"
         aria-label="Show Desktop"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -548,7 +542,7 @@ export function Toolbar({
         key="presentation-mode-btn"
         className={`dock-icon-btn ${isPresentationMode ? 'active' : ''}`}
         onClick={() => onTogglePresentationMode?.()}
-        title="Presentation Mode: Full screen teaching view (F11)"
+        title="Presentation Mode: Full screen teaching view"
         aria-label="Presentation Mode"
       >
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -635,7 +629,7 @@ export function Toolbar({
           setActiveTool('select');
           closeAllFlyouts();
         }}
-        title="Select & Move (S)"
+        title="Select & Move"
         aria-label="Select Tool"
       >
         <span className="dock-tool-icon">
@@ -650,7 +644,7 @@ export function Toolbar({
         <button
           className={`dock-tool-btn ${activeTool === 'pen' ? 'active' : ''}`}
           onClick={handlePenClick}
-          title={`${penLabel} (P) — Click to select, click again for menu`}
+          title={`${penLabel} — Click to select, click again for menu`}
           aria-label="Pen Tool"
         >
           {renderPenDockIcon(toolState.penStyle.penType, toolState.penStyle.color)}
@@ -665,7 +659,7 @@ export function Toolbar({
         <button
           className={`dock-tool-btn ${activeTool === 'eraser' ? 'active' : ''}`}
           onClick={handleEraserClick}
-          title="Eraser (E) — Click to select, click again for menu"
+          title="Eraser — Click to select, click again for menu"
           aria-label="Eraser Tool"
         >
           <span className="dock-tool-icon">
@@ -704,7 +698,7 @@ export function Toolbar({
           setActiveTool('pan');
           closeAllFlyouts();
         }}
-        title="Hand Tool (H) — Pan & Roam Canvas (or hold Space / Middle Mouse)"
+        title="Hand Tool — Drag to Pan & Roam Canvas (or Middle Mouse)"
         aria-label="Hand Tool"
       >
         <span className="dock-tool-icon">
@@ -721,7 +715,7 @@ export function Toolbar({
           setActiveTool('text');
           closeAllFlyouts();
         }}
-        title="Add Text & Presets (T) — Click canvas to insert"
+        title="Add Text & Presets — Click canvas to insert"
         aria-label="Text Tool"
       >
         <span className="dock-tool-icon">
@@ -740,7 +734,7 @@ export function Toolbar({
           closeAllFlyouts();
           onToggleAIChat?.();
         }}
-        title="AI Teaching Assistant Chat (Ctrl+Shift+A) — Open side chat to generate lesson explanations, math derivations, and content"
+        title="AI Teaching Assistant Chat — Open side chat to generate lesson explanations, math derivations, and content"
         aria-label="AI Teaching Assistant Chat"
       >
         <span className="dock-tool-icon ai-chat-icon-container">
@@ -804,7 +798,7 @@ export function Toolbar({
         className="dock-tool-btn undo-btn"
         onClick={undo}
         disabled={!canUndo}
-        title="Undo (Ctrl+Z)"
+        title="Undo"
         aria-label="Undo"
       >
         <span className="dock-tool-icon">
@@ -820,7 +814,7 @@ export function Toolbar({
         className="dock-tool-btn redo-btn"
         onClick={redo}
         disabled={!canRedo}
-        title="Redo (Ctrl+Shift+Z)"
+        title="Redo"
         aria-label="Redo"
       >
         <span className="dock-tool-icon">
@@ -1207,7 +1201,7 @@ export function Toolbar({
           }}
           onPointerDown={(e) => e.stopPropagation()}
           disabled={currentPageIndex <= 0}
-          title="Previous Page (Left Arrow / PageUp)"
+          title="Previous Page"
           aria-label="Previous Page"
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
@@ -1237,7 +1231,7 @@ export function Toolbar({
           }}
           onPointerDown={(e) => e.stopPropagation()}
           disabled={currentPageIndex >= totalPages - 1}
-          title="Next Page (Right Arrow / PageDown)"
+          title="Next Page"
           aria-label="Next Page"
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">

@@ -561,18 +561,15 @@ export function MenuFlyout({
 
           {activeTab === 'help' && (
             <div className="menu-help-panel">
-              <div className="menu-help-title">Keyboard Shortcuts</div>
+              <div className="menu-help-title">Touch &amp; Stylus Controls</div>
               <ul className="menu-help-list">
-                <li><kbd>P</kbd><span>Pen Tool</span></li>
-                <li><kbd>E</kbd><span>Eraser Tool</span></li>
-                <li><kbd>H</kbd><span>Shapes</span></li>
-                <li><kbd>T</kbd><span>Text Tool</span></li>
-                <li><kbd>S</kbd><span>Select & Move</span></li>
-                <li><kbd>Ctrl+Z</kbd><span>Undo</span></li>
-                <li><kbd>Ctrl+Shift+Z</kbd><span>Redo</span></li>
-                <li><kbd>Ctrl+S</kbd><span>Save</span></li>
-                <li><kbd>F11</kbd><span>Full Screen Teaching</span></li>
-                <li><kbd>Esc</kbd><span>Close overlays / Fullscreen</span></li>
+                <li><span>Pen / Eraser / Shapes</span><span>Tap dock icons to draw</span></li>
+                <li><span>Tool Options Menu</span><span>Tap active tool again for flyout</span></li>
+                <li><span>Select &amp; Resize</span><span>Tap any object with Select tool</span></li>
+                <li><span>Move Around Canvas</span><span>Select Hand tool &amp; drag</span></li>
+                <li><span>Edit Text / Chat</span><span>Double-tap text or chat for OSK</span></li>
+                <li><span>Animate Elements</span><span>Select object &amp; tap Animate</span></li>
+                <li><span>Slides &amp; Overview</span><span>Tap slide counter or Grid View</span></li>
               </ul>
             </div>
           )}

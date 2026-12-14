@@ -53,7 +53,6 @@ import { measureMarkdownSize } from '../services/markdownRenderService';
 import { normalizeGeneratedHtml } from '../services/htmlRenderService';
 import { detectTextFormatMode } from '../services/formatDetectionService';
 import { createImageObject, createVideoObject, sanitizeSvg } from '../services/documentImportService';
-import { isTypingOrInputFocused } from '../utils/keyboardUtils';
 import { enhanceSlideContent, enhanceSlideContentWithAI } from '../services/boardEnhanceService';
 import { autoNamePresentationIfUntitled, isUntitledLesson } from '../services/autoTitleService';
 import { deserializeLesson } from '../store/documentStore';
@@ -771,40 +770,41 @@ export function Shell(): React.ReactElement {
     }
   };
 
-  // Keyboard and menu listeners for presentation mode and page panel
+  // Menu listeners and F5 / Esc full-screen <-> editing mode shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isTypingOrInputFocused(e)) return;
-
-      if (e.key === 'Escape') {
-        // Dismiss active presentation tool first
-        if (activePresentationTool) {
-          setActivePresentationTool(null);
-          return;
-        }
-        if (showAIChat) {
-          setShowAIChat(false);
-          return;
-        }
-        if (showPagePanel) {
-          setShowPagePanel(false);
-        } else if (isPresentationMode) {
-          togglePresentationMode(false);
-        }
-      } else if (e.key === 'F11' || e.key === 'F5') {
+      if (e.key === 'F5') {
         e.preventDefault();
+        if (document.querySelector('.inline-board-text-wrapper, .web-browser-overlay')) {
+          return;
+        }
         togglePresentationMode();
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
-        if (e.key === 'B' || e.key === 'b') {
+      } else if (e.key === 'Escape') {
+        if (document.querySelector('.inline-board-text-wrapper, .smartboard-text-modal')) {
+          return;
+        }
+        if (isPresentationMode) {
           e.preventDefault();
-          setShowBrowser((prev) => !prev);
-        } else if (e.key === 'C' || e.key === 'c' || e.key === 'A' || e.key === 'a') {
-          e.preventDefault();
-          handleToggleAIChat();
+          if (activePresentationTool) {
+            setActivePresentationTool(null);
+          }
+          togglePresentationMode(false);
+        } else if (activePresentationTool) {
+          setActivePresentationTool(null);
+        } else if (showPagePanel) {
+          setShowPagePanel(false);
         }
       }
     };
+
+    const handleFullscreenChange = () => {
+      if (!window.electronAPI && !document.fullscreenElement && isPresentationMode) {
+        setIsPresentationMode(false);
+      }
+    };
+
     window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
 
     const unsubMenu = window.electronAPI?.on('menu:view:presentation', () => {
       togglePresentationMode();
@@ -847,6 +847,7 @@ export function Shell(): React.ReactElement {
 
       return () => {
         window.removeEventListener('keydown', handleKeyDown);
+        document.removeEventListener('fullscreenchange', handleFullscreenChange);
         unsubMenu?.();
         unsubAnnotation?.();
         unsubSpotlight?.();

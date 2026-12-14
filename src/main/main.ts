@@ -495,11 +495,11 @@ function setupApplicationMenu(): void {
     {
       label: 'File',
       submenu: [
-        { label: 'New Lesson', accelerator: 'CmdOrCtrl+N', click: () => mainWindow?.webContents.send('menu:file:new') },
-        { label: 'Open Lesson...', accelerator: 'CmdOrCtrl+O', click: () => mainWindow?.webContents.send('menu:file:open') },
+        { label: 'New Lesson', click: () => mainWindow?.webContents.send('menu:file:new') },
+        { label: 'Open Lesson...', click: () => mainWindow?.webContents.send('menu:file:open') },
         { type: 'separator' },
-        { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => mainWindow?.webContents.send('menu:file:save') },
-        { label: 'Save As...', accelerator: 'CmdOrCtrl+Shift+S', click: () => mainWindow?.webContents.send('menu:file:saveas') },
+        { label: 'Save', click: () => mainWindow?.webContents.send('menu:file:save') },
+        { label: 'Save As...', click: () => mainWindow?.webContents.send('menu:file:saveas') },
         { type: 'separator' },
         { label: 'Import PDF...', click: () => mainWindow?.webContents.send('menu:file:importpdf') },
         { label: 'Export PDF...', click: () => mainWindow?.webContents.send('menu:file:exportpdf') },
@@ -522,12 +522,12 @@ function setupApplicationMenu(): void {
     {
       label: 'View',
       submenu: [
-        { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: () => mainWindow?.webContents.send('menu:view:zoomin') },
-        { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => mainWindow?.webContents.send('menu:view:zoomout') },
-        { label: 'Fit Page', accelerator: 'CmdOrCtrl+0', click: () => mainWindow?.webContents.send('menu:view:fitpage') },
+        { label: 'Zoom In', click: () => mainWindow?.webContents.send('menu:view:zoomin') },
+        { label: 'Zoom Out', click: () => mainWindow?.webContents.send('menu:view:zoomout') },
+        { label: 'Fit Page', click: () => mainWindow?.webContents.send('menu:view:fitpage') },
         { type: 'separator' },
-        { label: 'Presentation Mode', accelerator: 'F5', click: () => mainWindow?.webContents.send('menu:view:presentation') },
-        { label: 'Full Screen', accelerator: 'F11', role: 'togglefullscreen' },
+        { label: 'Presentation Mode', click: () => mainWindow?.webContents.send('menu:view:presentation') },
+        { label: 'Full Screen', role: 'togglefullscreen' },
         { type: 'separator' },
         ...(isDev ? [{ role: 'toggleDevTools' as const }] : []),
       ],
@@ -535,13 +535,13 @@ function setupApplicationMenu(): void {
     {
       label: 'Tools',
       submenu: [
-        { label: 'Pen', accelerator: 'P', click: () => mainWindow?.webContents.send('menu:tool:pen') },
-        { label: 'Eraser', accelerator: 'E', click: () => mainWindow?.webContents.send('menu:tool:eraser') },
-        { label: 'Select', accelerator: 'S', click: () => mainWindow?.webContents.send('menu:tool:select') },
-        { label: 'Text', accelerator: 'T', click: () => mainWindow?.webContents.send('menu:tool:text') },
-        { label: 'Shape', accelerator: 'H', click: () => mainWindow?.webContents.send('menu:tool:shape') },
+        { label: 'Pen', click: () => mainWindow?.webContents.send('menu:tool:pen') },
+        { label: 'Eraser', click: () => mainWindow?.webContents.send('menu:tool:eraser') },
+        { label: 'Select', click: () => mainWindow?.webContents.send('menu:tool:select') },
+        { label: 'Text', click: () => mainWindow?.webContents.send('menu:tool:text') },
+        { label: 'Shape', click: () => mainWindow?.webContents.send('menu:tool:shape') },
         { type: 'separator' },
-        { label: 'Desktop Annotation', accelerator: 'CmdOrCtrl+D', click: () => mainWindow?.webContents.send('menu:tool:desktopannotation') },
+        { label: 'Desktop Annotation', click: () => mainWindow?.webContents.send('menu:tool:desktopannotation') },
         { label: 'Spotlight', click: () => mainWindow?.webContents.send('menu:tool:spotlight') },
       ],
     },
@@ -550,12 +550,10 @@ function setupApplicationMenu(): void {
       submenu: [
         {
           label: 'Web Browser (Google, Images & Wikipedia)...',
-          accelerator: 'CmdOrCtrl+Shift+B',
           click: () => mainWindow?.webContents.send('menu:tool:browser'),
         },
         {
           label: 'AI Teaching Assistant Chat...',
-          accelerator: 'CmdOrCtrl+Shift+C',
           click: () => mainWindow?.webContents.send('menu:tool:aichat'),
         },
       ],

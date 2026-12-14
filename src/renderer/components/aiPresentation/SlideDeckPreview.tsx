@@ -152,38 +152,7 @@ export function SlideDeckPreview({
     setActiveSlideIndex((prev) => Math.min(resolvedPages.length - 1, prev + 1));
   }, [resolvedPages.length]);
 
-  // Keyboard navigation listener
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't intercept if focus is inside an input or select
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLSelectElement ||
-        e.target instanceof HTMLTextAreaElement
-      ) {
-        return;
-      }
-
-      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        e.preventDefault();
-        goToPrevious();
-      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-        e.preventDefault();
-        goToNext();
-      } else if (e.key === ' ' || e.key === 'Spacebar') {
-        e.preventDefault();
-        toggleSlideInclusion(activeSlideIndex);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, activeSlideIndex, goToPrevious, goToNext, toggleSlideInclusion, onClose]);
+  // Slide breakdown calculation
 
   // Slide element breakdown calculation
   const elementSummary = useMemo(() => {

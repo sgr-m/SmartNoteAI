@@ -20,26 +20,7 @@ export function ScreenVeilOverlay({ onClose }: ScreenVeilOverlayProps): React.Re
   const revealedAtDragStart = useRef(0);
   const overlayRef = useRef<HTMLDivElement>(null);
 
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onClose(); return; }
-      const step = 0.05;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        setRevealed((r) => Math.min(1, r + step));
-      }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-        e.preventDefault();
-        setRevealed((r) => Math.max(0, r - step));
-      }
-    },
-    [onClose]
-  );
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown]);
+  // Drag-based reveal controls (keyboard shortcuts disabled for SmartBoard workflows)
 
   const handlePointerDown = (e: React.PointerEvent) => {
     const target = e.target as HTMLElement;

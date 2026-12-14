@@ -112,20 +112,13 @@ export function MagnifierOverlay({ onClose }: MagnifierOverlayProps): React.Reac
   }, []);
 
   useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      if (e.key === '+' || e.key === '=') setZoom((z) => Math.min(z + 0.25, 8));
-      if (e.key === '-') setZoom((z) => Math.max(z - 0.25, 1.25));
-    };
-    window.addEventListener('keydown', handleKey);
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     return () => {
-      window.removeEventListener('keydown', handleKey);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [onClose, handlePointerMove, handlePointerUp]);
+  }, [handlePointerMove, handlePointerUp]);
 
   const handleLensPointerDown = (e: React.PointerEvent) => {
     const target = e.target as HTMLElement;

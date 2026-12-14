@@ -192,28 +192,7 @@ export function SlideAIToolbar({
   }, []);
 
   // Keyboard listener
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (isProcessing) {
-          handleCancelOperation();
-        } else if (editResult) {
-          handleRejectChanges();
-        } else {
-          onClose();
-        }
-      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && editResult) {
-        e.preventDefault();
-        handleAcceptChanges();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isProcessing, editResult, handleCancelOperation, handleRejectChanges, handleAcceptChanges, onClose]);
+  // Keyboard shortcuts disabled for SmartBoard touch workflows
 
   if (!isOpen || !currentPage) {
     return null;

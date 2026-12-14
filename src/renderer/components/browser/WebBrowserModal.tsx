@@ -293,33 +293,7 @@ export function WebBrowserModal({
     onClearInitialUrl?.();
   }, [isOpen, initialUrl, tabs, updateTab, openUrlInNewTab, onClearInitialUrl]);
 
-  // Keyboard shortcuts inside WebBrowserModal
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
-        e.preventDefault();
-        openUrlInNewTab(undefined, activeEngine, true);
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w') {
-        if (tabs.length > 1 && activeTab) {
-          e.preventDefault();
-          closeTab(activeTab.id);
-        }
-        return;
-      }
-      if (e.key === 'Escape' && isRegionSelecting) {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsRegionSelecting(false);
-        setDragStart(null);
-        setSelectionRect(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [isOpen, isRegionSelecting, tabs.length, activeTab, activeEngine, openUrlInNewTab, closeTab]);
+  // Browser keyboard shortcuts disabled for SmartBoard touch workflows
 
   const navigateTo = useCallback(
     (destinationUrl: string, overrideEngine?: SearchEngine) => {

@@ -101,7 +101,6 @@ import {
 import { isLatexSyntax, isPureLatexFormula, measureLatexSize } from '../services/latexService';
 import { isMarkdownSyntax, measureMarkdownSize } from '../services/markdownRenderService';
 import { measureHtmlSize, getCachedHtmlImage } from '../services/htmlRenderService';
-import { isTypingOrInputFocused } from '../utils/keyboardUtils';
 import { isWebDemoMode } from '../utils/webDemoMode';
 import { isAnimatedGifObject, resolveMediaSource } from '../services/documentImportService';
 import { isGeoShapeType, GeoAnnotationItem } from '../services/geography/types';
@@ -374,19 +373,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     setAnimateAddMode(false);
   }, [selectedObject?.id]);
 
-  // Cancel custom motion path drawing on Escape or page switch
-  useEffect(() => {
-    if (!drawingMotionPathObjId) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        engineRef.current?.cancelMotionPathDrawing();
-        setDrawingMotionPathObjId(null);
-        setToastMessage('Cancelled custom motion path');
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [drawingMotionPathObjId, setToastMessage]);
+  // Custom motion path drawing resets cleanly on page switch (no global keyboard hooks)
 
   useEffect(() => {
     engineRef.current?.cancelMotionPathDrawing();
@@ -1065,9 +1052,10 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
       setActiveFlyout('none');
 
       const activeEl = document.activeElement as HTMLElement | null;
-      if (activeEl && activeEl !== canvas && typeof activeEl.blur === 'function') {
+      if (activeEl && activeEl !== canvas && activeEl !== containerRef.current && typeof activeEl.blur === 'function') {
         activeEl.blur();
       }
+      containerRef.current?.focus({ preventScroll: true });
 
       if (toolState.activeTool !== 'select' && selectedObjectRef.current) {
         setSelectedObject(null);
@@ -2577,88 +2565,7 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     }
   }, [setActiveTool, setSelectedObject]);
 
-  // Keyboard shortcut: Delete, Backspace, Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+D, Ctrl+A
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (isTypingOrInputFocused(e)) return;
-
-      if ((e.key === 'z' || e.key === 'Z') && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        if (e.shiftKey) {
-          redo();
-        } else {
-          undo();
-        }
-      } else if ((e.key === 'y' || e.key === 'Y') && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        redo();
-      } else if ((e.key === 'a' || e.key === 'A') && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        handleSelectAll();
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedObject) {
-          e.preventDefault();
-          handleDeleteSelected();
-        }
-      } else if (e.key === 'd' && (e.ctrlKey || e.metaKey)) {
-        if (selectedObject) {
-          e.preventDefault();
-          handleDuplicateSelected();
-        }
-      } else if (e.key.toLowerCase() === 'c' && (e.ctrlKey || e.metaKey)) {
-        if (selectedObject) {
-          e.preventDefault();
-          copyObject(selectedObject);
-        }
-      } else if (e.key.toLowerCase() === 'v' && (e.ctrlKey || e.metaKey)) {
-        if (
-          (e.target as HTMLElement)?.tagName === 'INPUT' ||
-          (e.target as HTMLElement)?.tagName === 'TEXTAREA' ||
-          (e.target as HTMLElement)?.isContentEditable
-        ) {
-          return;
-        }
-        e.preventDefault();
-        pasteObject();
-      } else if (e.key.toLowerCase() === 'x' && (e.ctrlKey || e.metaKey)) {
-        if (selectedObject) {
-          e.preventDefault();
-          copyObject(selectedObject);
-          handleDeleteSelected();
-        }
-      } else if (e.key === 'Escape') {
-        setActiveFlyout('none');
-      }
-    };
-
-    const handlePaste = (e: ClipboardEvent) => {
-      if (
-        (e.target as HTMLElement)?.tagName === 'INPUT' ||
-        (e.target as HTMLElement)?.tagName === 'TEXTAREA' ||
-        (e.target as HTMLElement)?.isContentEditable
-      ) {
-        return;
-      }
-      e.preventDefault();
-      pasteObject();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('paste', handlePaste);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('paste', handlePaste);
-    };
-  }, [
-    selectedObject,
-    handleDeleteSelected,
-    handleDuplicateSelected,
-    handleSelectAll,
-    copyObject,
-    pasteObject,
-    undo,
-    redo,
-  ]);
+  // Keyboard shortcuts removed cleanly so touch keyboards & physical typing never hijack tools
 
   // ─── Text Modal Save (Section 8) ──────────────────────────────────────────
 
@@ -3538,8 +3445,30 @@ export function WhiteboardCanvas(props?: WhiteboardCanvasProps): React.ReactElem
     <div
       className="whiteboard-canvas-wrapper"
       ref={containerRef}
+      tabIndex={-1}
+      onPointerDown={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (
+          target?.closest(
+            'input, textarea, select, [contenteditable="true"], .inline-board-text-wrapper, .inline-board-text-container, .inline-text-editor-box, .inline-typography-sidebar, .board-typography-sidebar, .smartboard-text-modal'
+          )
+        ) {
+          return;
+        }
+        const activeEl = document.activeElement as HTMLElement | null;
+        if (
+          activeEl &&
+          activeEl !== containerRef.current &&
+          !containerRef.current?.contains(activeEl) &&
+          typeof activeEl.blur === 'function'
+        ) {
+          activeEl.blur();
+        }
+        containerRef.current?.focus({ preventScroll: true });
+      }}
       style={{
         cursor: 'default',
+        outline: 'none',
         backgroundColor: currentPage?.background?.color || '#1b4332',
       }}
     >

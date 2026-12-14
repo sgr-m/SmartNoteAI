@@ -79,16 +79,7 @@ export function AreaScreenshotOverlay({
     };
   }, [sourceImage]);
 
-  // Cancel on Escape key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  // Overlay dismissal handled via on-screen cancel button
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;

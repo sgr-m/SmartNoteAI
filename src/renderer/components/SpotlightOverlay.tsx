@@ -47,20 +47,13 @@ export function SpotlightOverlay({ onClose }: SpotlightOverlayProps): React.Reac
   }, []);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      if (e.key === '+' || e.key === '=') setSize((s) => Math.min(s + 20, 600));
-      if (e.key === '-') setSize((s) => Math.max(s - 20, 60));
-    };
-    window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [onClose, handlePointerMove, handlePointerUp]);
+  }, [handlePointerMove, handlePointerUp]);
 
   const w = window.innerWidth;
   const h = window.innerHeight;

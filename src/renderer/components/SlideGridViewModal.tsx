@@ -43,18 +43,7 @@ export function SlideGridViewModal({ isOpen, onClose }: SlideGridViewModalProps)
     }
   }, [isOpen]);
 
-  // Escape key listener to close
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-      return () => window.removeEventListener('keydown', handleKeyDown);
-    }
-  }, [isOpen, onClose]);
+  // Modal dismissal handled via on-screen Close button / backdrop click
 
   if (!isOpen) return null;
 

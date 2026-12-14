@@ -183,7 +183,6 @@ export function AITeachingStudioFlyout({
               <span>🖥️</span>
               <span>16:9 Lesson Presentation Generator</span>
             </div>
-            <span className="ai-shortcut-badge">Ctrl+Shift+P</span>
           </div>
 
           <p className="ai-section-desc">
@@ -210,7 +209,6 @@ export function AITeachingStudioFlyout({
               <span>🪄</span>
               <span>AI Slide & Content Assistant</span>
             </div>
-            <span className="ai-shortcut-badge">Ctrl+Shift+E</span>
           </div>
 
           <p className="ai-section-desc">
@@ -296,7 +294,6 @@ export function AITeachingStudioFlyout({
               <span>🎯</span>
               <span>Interactive Classroom Activities</span>
             </div>
-            <span className="ai-shortcut-badge">Ctrl+Shift+A</span>
           </div>
 
           <p className="ai-section-desc">

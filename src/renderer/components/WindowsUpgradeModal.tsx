@@ -33,13 +33,7 @@ export function WindowsUpgradeModal({
     };
   }, []);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  // Modal actions controlled via buttons / backdrop click
 
   const handleDownload = async () => {
     if (isDownloading) return;

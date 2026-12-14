@@ -249,20 +249,7 @@ export function AIPresentationModal({
     };
   }, [selectedProvider]);
 
-  // Handle Escape key to cancel generation or close modal
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (isGenerating && abortController) {
-          abortController.abort();
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isGenerating, abortController, onClose]);
+  // Modal actions controlled via buttons for SmartBoard touch workflows
 
   // Handle Topic Input with Auto-Subject Detection
   const handleTopicChange = (newTopic: string) => {
